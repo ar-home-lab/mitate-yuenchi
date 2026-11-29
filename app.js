@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v40";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v41";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -164,7 +164,6 @@
   let watchSpectatorResumeTimer = 0;
   let watchProgrammaticScrollUntil = 0;
   let watchLastReceivedScroll = null;
-  let watchLastCursorAutoScrollAt = 0;
   let gradeTransitionTimer = 0;
   const watchCanvasAppliedSeq = new Map();
 
@@ -196,7 +195,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v40";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v41";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -433,8 +432,9 @@
     if (watchLastReceivedScroll) applySyncedScroll(watchLastReceivedScroll, true);
     if (watchLastCursor) {
       requestAnimationFrame(() => {
+        // v41: 観戦席のスクロール主導権は同期スクロールだけにする。
+        // カーソル側からページを動かすと、再入園などで上下往復が起きるため追従スクロールはしない。
         applySyncedCursor(watchLastCursor);
-        ensureSpectatorCursorVisible(watchLastCursor, true);
       });
     }
     if (fromButton) updateWatchStatus("観戦中・ライブ同期", "connected");
@@ -1058,31 +1058,13 @@
       return;
     }
 
-    if (VIEW_MODE === "spectator" && !spectatorFollowIsPaused()) {
-      ensureSpectatorCursorVisible(cursor, false);
-    }
-
+    // v41: カーソルは現在の観戦席表示の中で位置だけ更新する。
+    // ページ自体のスクロールは applySyncedScroll() だけが担当する。
     const point = resolveCursorPoint(cursor);
     hand.style.left = `${point.x}px`;
     hand.style.top = `${point.y}px`;
     hand.classList.toggle("pressing", Boolean(cursor.pressing));
     hand.classList.add("visible");
-  }
-
-  function ensureSpectatorCursorVisible(cursor, force = false) {
-    if (VIEW_MODE !== "spectator" || !cursor || !cursor.visible) return;
-    if (!force && spectatorFollowIsPaused()) return;
-    const now = performance.now();
-    if (!force && now - watchLastCursorAutoScrollAt < 220) return;
-    const point = resolveCursorPoint(cursor);
-    const topSafe = 125;
-    const bottomSafe = window.innerHeight - 145;
-    if (!force && point.y >= topSafe && point.y <= bottomSafe) return;
-    const delta = point.y - window.innerHeight * .50;
-    if (Math.abs(delta) < 28) return;
-    watchLastCursorAutoScrollAt = now;
-    watchProgrammaticScrollUntil = now + 240;
-    window.scrollBy({ top: delta, behavior: "auto" });
   }
 
   function setupQuestionImageDialog() {
