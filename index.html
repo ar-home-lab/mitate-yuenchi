@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#fff8ef" />
+  <title>見立て遊園地｜MVP試運転</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">MVP 試運転 v38</p>
+        <h1>🎡 見立て遊園地</h1>
+      </div>
+      <div class="topbar-actions">
+        <span id="watchStatus" class="watch-status">観戦席：未接続</span>
+        <button id="openSpectatorBtn" class="text-button watch-open-button" type="button">👀 観戦席を開く</button>
+        <button id="resetBtn" class="text-button" type="button">ゲームを最初から</button>
+      </div>
+    </header>
+
+    <main id="app"></main>
+
+    <footer class="footer">
+      <p>遊園地は見る。でも決めつけない。案内する。でも縛らない。</p>
+    </footer>
+  </div>
+
+  <dialog id="confirmDialog" class="confirm-dialog">
+    <div id="confirmDialogBody"></div>
+  </dialog>
+
+  <dialog id="imageDialog" class="image-dialog" aria-labelledby="imageDialogTitle">
+    <div class="image-dialog-content">
+      <div class="image-dialog-header">
+        <strong id="imageDialogTitle">問題画像</strong>
+        <button id="imageDialogClose" class="text-button" type="button">閉じる</button>
+      </div>
+      <img id="imageDialogImg" class="image-dialog-img" alt="" />
+      <div class="image-dialog-nav">
+        <button id="imageDialogPrev" class="secondary" type="button">← 前の画像</button>
+        <span id="imageDialogCount" class="small-note"></span>
+        <button id="imageDialogNext" class="secondary" type="button">次の画像 →</button>
+      </div>
+    </div>
+  </dialog>
+
+
+  <div id="observerHand" class="observer-hand" aria-hidden="true">👆️</div>
+  <div id="reactionBubble" class="reaction-bubble" aria-hidden="true"></div>
+
+  <div id="reactionDock" class="reaction-dock" aria-label="気持ちアイコン">
+    <button id="reactionToggle" class="reaction-toggle" type="button" aria-expanded="false">💭 気持ち</button>
+    <div id="reactionMenu" class="reaction-menu" hidden>
+      <button type="button" data-reaction="👀" aria-label="気になる">👀</button>
+      <button type="button" data-reaction="🤔" aria-label="考え中">🤔</button>
+      <button type="button" data-reaction="😳" aria-label="びっくり">😳</button>
+      <button type="button" data-reaction="😂" aria-label="ぽよんっ">😂</button>
+      <button type="button" data-reaction="✨" aria-label="わかった・できた">✨</button>
+      <button type="button" data-reaction="🥰" aria-label="楽しい">🥰</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
