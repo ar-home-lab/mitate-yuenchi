@@ -1,5 +1,18 @@
-# 見立て遊園地 MVP 試運転 v38
+# 見立て遊園地 MVP 試運転 v39
 
+
+## v39 変更点｜ネット観戦席
+
+- 👀 v38のローカル観戦席（BroadcastChannel / postMessage）はそのまま維持。
+- 🌐 URLに `room=<推測しにくいルームID>` が付いた時だけ、Supabase Realtime Broadcastも併用して別ブラウザ・別端末・Workのクラウドブラウザと観戦席を接続。
+- プレイヤー：`?room=<room-id>`
+- 観戦席：`?mode=spectator&room=<room-id>`
+- 同期イベントは従来どおり `snapshot / cursor / reaction / scroll`。DBテーブルへは保存せず、その場のBroadcastだけを使用。
+- ネット越しでは cursor / snapshot / scroll に軽い送信間隔制御を入れ、ぬるぬる感を残しつつ不要な連打を抑制。
+- BroadcastChannel と Realtime の両方から同じイベントが届く場合に備え、メッセージIDで重複受信を除外。
+- Realtimeの接続状態を上部ステータスへ表示。
+- Publishable keyのみブラウザ側で使用。secret / service_role / Database password は使用しない。
+- 現段階は公開Broadcastの試作。room IDは観戦URLの合言葉として、推測しにくいものを使う。履歴は残さない。
 
 ## v38 変更点
 

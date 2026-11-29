@@ -4,7 +4,12 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v38";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v39";
+  const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
+  const WATCH_NETWORK_ENABLED = WATCH_ROOM !== "local";
+  const WATCH_REALTIME_TOPIC = `mitate-yuenchi:${WATCH_ROOM}`;
 
   const attractions = {
     electric: { icon: "⚡", name: "ビリビリ電線迷路", desc: "電線に触れないように、ゴールまで進もう", implemented: true },
@@ -138,6 +143,12 @@
   let activeQuestionImageOpener = null;
 
   let watchChannel = null;
+  let watchRealtimeClient = null;
+  let watchRealtimeChannel = null;
+  let watchRealtimeReady = false;
+  let watchMessageSeq = 0;
+  const watchSeenMessageIds = new Set();
+  const watchNetworkLastSentAt = new Map();
   let spectatorWindow = null;
   let watchSnapshotTimer = 0;
   let watchSnapshotSeq = 0;
@@ -179,39 +190,127 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v38";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v39";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const status = document.getElementById("watchStatus");
     if (status) {
-      status.textContent = "プレイヤーを待っています";
+      status.textContent = WATCH_NETWORK_ENABLED ? "中継所へ接続中…" : "プレイヤーを待っています";
       status.classList.add("waiting");
     }
     app.inert = true;
     if (dialog) dialog.inert = true;
     if (imageDialog) imageDialog.inert = true;
+    const waitingNote = WATCH_NETWORK_ENABLED
+      ? "ネット観戦席です。プレイヤーと同じ観戦ルームへ接続して、おててと画面が届くのを待っています。"
+      : "プレイヤー側の［👀 観戦席を開く］から開くと、画面・進行・おてて・気持ちアイコンがここへ届きます。";
     app.innerHTML = `
       <section class="panel spectator-waiting">
         <div>
           <div class="big">👆</div>
           <h2>プレイヤーのおててを待っています</h2>
-          <p class="small-note">プレイヤー側の［👀 観戦席を開く］から開くと、画面・進行・おてて・気持ちアイコンがここへ届きます。</p>
+          <p class="small-note">${waitingNote}</p>
         </div>
       </section>`;
     setupSpectatorWatchSync();
   }
 
   function setupWatchChannel() {
-    if (!("BroadcastChannel" in window) || watchChannel) return;
-    try {
-      watchChannel = new BroadcastChannel(`${WATCH_PROTOCOL}:${WATCH_ROOM}`);
-      watchChannel.addEventListener("message", event => handleWatchMessage(event.data));
-    } catch {
-      watchChannel = null;
+    if ("BroadcastChannel" in window && !watchChannel) {
+      try {
+        watchChannel = new BroadcastChannel(`${WATCH_PROTOCOL}:${WATCH_ROOM}`);
+        watchChannel.addEventListener("message", event => handleWatchMessage(event.data));
+      } catch {
+        watchChannel = null;
+      }
     }
+    setupNetworkWatchChannel();
+  }
+
+  function setupNetworkWatchChannel() {
+    if (!WATCH_NETWORK_ENABLED || watchRealtimeChannel) return;
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      updateWatchStatus("観戦席：中継所を読み込めません", "");
+      return;
+    }
+
+    try {
+      watchRealtimeClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      });
+
+      watchRealtimeChannel = watchRealtimeClient.channel(WATCH_REALTIME_TOPIC, {
+        config: {
+          broadcast: { self: false, ack: false }
+        }
+      });
+
+      watchRealtimeChannel
+        .on("broadcast", { event: "watch" }, event => handleWatchMessage(event.payload))
+        .subscribe(status => {
+          if (status === "SUBSCRIBED") {
+            watchRealtimeReady = true;
+            if (VIEW_MODE === "spectator") {
+              updateWatchStatus("中継所：接続済み・プレイヤー待ち", "waiting");
+              emitWatchMessage({ type: "spectator-ready" });
+            } else if (!watchLastSpectatorPing) {
+              updateWatchStatus("ネット観戦席：待機中", "waiting");
+            }
+            return;
+          }
+
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+            watchRealtimeReady = false;
+            updateWatchStatus("観戦席：中継所へ再接続中…", "waiting");
+          }
+        });
+
+      window.addEventListener("pagehide", () => {
+        try { watchRealtimeChannel?.unsubscribe(); } catch {}
+      }, { once: true });
+    } catch {
+      watchRealtimeClient = null;
+      watchRealtimeChannel = null;
+      watchRealtimeReady = false;
+      updateWatchStatus("観戦席：中継所へ接続できません", "");
+    }
+  }
+
+  function shouldSendRealtime(message) {
+    const minGapByType = {
+      cursor: 45,
+      snapshot: 80,
+      scroll: 90,
+      "spectator-heartbeat": 900
+    };
+    const minGap = minGapByType[message.type] || 0;
+    if (!minGap) return true;
+    const now = performance.now();
+    const last = watchNetworkLastSentAt.get(message.type) || 0;
+    if (now - last < minGap) return false;
+    watchNetworkLastSentAt.set(message.type, now);
+    return true;
+  }
+
+  function sendRealtimeWatchMessage(message) {
+    if (!WATCH_NETWORK_ENABLED || !watchRealtimeReady || !watchRealtimeChannel) return;
+    if (!shouldSendRealtime(message)) return;
+    try {
+      const sending = watchRealtimeChannel.send({
+        type: "broadcast",
+        event: "watch",
+        payload: message
+      });
+      sending?.catch?.(() => {});
+    } catch {}
   }
 
   function emitWatchMessage(payload) {
     const message = {
+      id: `${WATCH_INSTANCE_ID}:${++watchMessageSeq}`,
       protocol: WATCH_PROTOCOL,
       room: WATCH_ROOM,
       sender: VIEW_MODE,
@@ -226,10 +325,22 @@
     } else {
       try { window.opener?.postMessage(message, "*"); } catch {}
     }
+    sendRealtimeWatchMessage(message);
   }
 
   function validWatchMessage(message) {
-    return Boolean(message && message.protocol === WATCH_PROTOCOL && message.room === WATCH_ROOM && message.sender !== VIEW_MODE);
+    if (!(message && message.protocol === WATCH_PROTOCOL && message.room === WATCH_ROOM && message.sender !== VIEW_MODE)) {
+      return false;
+    }
+    if (message.id) {
+      if (watchSeenMessageIds.has(message.id)) return false;
+      watchSeenMessageIds.add(message.id);
+      if (watchSeenMessageIds.size > 800) {
+        const oldest = watchSeenMessageIds.values().next().value;
+        watchSeenMessageIds.delete(oldest);
+      }
+    }
+    return true;
   }
 
   function setupPlayerWatchSync() {
@@ -274,9 +385,10 @@
     if (!validWatchMessage(message)) return;
     if (VIEW_MODE === "player") {
       if (message.type === "spectator-ready" || message.type === "spectator-heartbeat") {
+        const firstConnection = !watchLastSpectatorPing;
         watchLastSpectatorPing = Date.now();
-        updateWatchStatus("観戦席：接続中", "connected");
-        if (message.type === "spectator-ready") scheduleWatchSnapshot(true);
+        updateWatchStatus(WATCH_NETWORK_ENABLED ? "ネット観戦席：接続中" : "観戦席：接続中", "connected");
+        if (message.type === "spectator-ready" || firstConnection) scheduleWatchSnapshot(true);
       }
       return;
     }
