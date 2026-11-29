@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v39";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v40";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -160,6 +160,12 @@
   let watchReactionAnchorCursor = null;
   let watchReactionTimer = 0;
   let watchLastSnapshotAt = 0;
+  let watchSpectatorFollowPausedUntil = 0;
+  let watchSpectatorResumeTimer = 0;
+  let watchProgrammaticScrollUntil = 0;
+  let watchLastReceivedScroll = null;
+  let watchLastCursorAutoScrollAt = 0;
+  let gradeTransitionTimer = 0;
   const watchCanvasAppliedSeq = new Map();
 
   if (VIEW_MODE === "spectator") {
@@ -190,8 +196,13 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v39";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v40";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
+    const followBtn = document.getElementById("followPlayerBtn");
+    if (followBtn) {
+      followBtn.hidden = true;
+      followBtn.addEventListener("click", () => resumeSpectatorFollow(true));
+    }
     const status = document.getElementById("watchStatus");
     if (status) {
       status.textContent = WATCH_NETWORK_ENABLED ? "中継所へ接続中…" : "プレイヤーを待っています";
@@ -377,8 +388,56 @@
   function setupSpectatorWatchSync() {
     setupWatchChannel();
     window.addEventListener("message", event => handleWatchMessage(event.data));
+
+    // v40: 観戦者が自分で見たい場所へスクロールしたら、しばらく自動追従を休む。
+    // scrollbar / wheel / touch / keyboard のどれでも「今は自分で見ている」を尊重する。
+    const pauseForManualScroll = () => pauseSpectatorFollow(7000);
+    window.addEventListener("wheel", pauseForManualScroll, { passive: true });
+    window.addEventListener("touchmove", pauseForManualScroll, { passive: true });
+    window.addEventListener("scroll", () => {
+      if (performance.now() > watchProgrammaticScrollUntil) pauseForManualScroll();
+    }, { passive: true });
+    window.addEventListener("keydown", event => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) pauseForManualScroll();
+    });
+
     emitWatchMessage({ type: "spectator-ready" });
     setInterval(() => emitWatchMessage({ type: "spectator-heartbeat" }), 1400);
+  }
+
+  function spectatorFollowIsPaused() {
+    return VIEW_MODE === "spectator" && performance.now() < watchSpectatorFollowPausedUntil;
+  }
+
+  function pauseSpectatorFollow(duration = 7000) {
+    if (VIEW_MODE !== "spectator") return;
+    watchSpectatorFollowPausedUntil = performance.now() + duration;
+    const btn = document.getElementById("followPlayerBtn");
+    if (btn) {
+      btn.hidden = false;
+      btn.textContent = "👣 プレイヤーを追う";
+    }
+    if (watchSpectatorResumeTimer) clearTimeout(watchSpectatorResumeTimer);
+    watchSpectatorResumeTimer = setTimeout(() => resumeSpectatorFollow(false), duration + 40);
+  }
+
+  function resumeSpectatorFollow(fromButton = false) {
+    if (VIEW_MODE !== "spectator") return;
+    watchSpectatorFollowPausedUntil = 0;
+    if (watchSpectatorResumeTimer) {
+      clearTimeout(watchSpectatorResumeTimer);
+      watchSpectatorResumeTimer = 0;
+    }
+    const btn = document.getElementById("followPlayerBtn");
+    if (btn) btn.hidden = true;
+    if (watchLastReceivedScroll) applySyncedScroll(watchLastReceivedScroll, true);
+    if (watchLastCursor) {
+      requestAnimationFrame(() => {
+        applySyncedCursor(watchLastCursor);
+        ensureSpectatorCursorVisible(watchLastCursor, true);
+      });
+    }
+    if (fromButton) updateWatchStatus("観戦中・ライブ同期", "connected");
   }
 
   function handleWatchMessage(message) {
@@ -559,7 +618,24 @@
 
   function captureScrollState() {
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    return { ratio: Math.min(1, Math.max(0, window.scrollY / max)) };
+    const viewportYRatio = .52;
+    const probeY = Math.min(window.innerHeight - 2, Math.max(2, window.innerHeight * viewportYRatio));
+    const probeX = Math.min(window.innerWidth - 2, Math.max(2, window.innerWidth * .5));
+    const node = document.elementFromPoint(probeX, probeY);
+    const target = node?.closest?.(".game-stage, [id], section") || node;
+    const rootInfo = cursorRootForElement(target);
+    let anchor = null;
+    if (rootInfo && target instanceof Element) {
+      const rect = target.getBoundingClientRect();
+      anchor = {
+        root: rootInfo.key,
+        id: target.id || "",
+        path: elementPathFromRoot(target, rootInfo.root),
+        ry: rect.height ? (probeY - rect.top) / rect.height : .5,
+        viewportYRatio
+      };
+    }
+    return { ratio: Math.min(1, Math.max(0, window.scrollY / max)), anchor };
   }
 
   function applyWatchSnapshot(snapshot) {
@@ -741,12 +817,40 @@
     } catch {}
   }
 
-  function applySyncedScroll(scroll) {
+  function applySyncedScroll(scroll, force = false) {
     if (!scroll || VIEW_MODE !== "spectator") return;
+    watchLastReceivedScroll = scroll;
+    if (!force && spectatorFollowIsPaused()) return;
+
     requestAnimationFrame(() => {
-      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const top = max * Math.min(1, Math.max(0, Number(scroll.ratio) || 0));
-      if (Math.abs(window.scrollY - top) > 8) window.scrollTo({ top, behavior: "auto" });
+      let top = null;
+      const anchor = scroll.anchor;
+      if (anchor) {
+        let root = null;
+        if (anchor.root === "app") root = app;
+        if (anchor.root === "confirmDialog") root = dialog;
+        if (anchor.root === "imageDialog") root = imageDialog;
+        let element = anchor.id ? document.getElementById(anchor.id) : null;
+        if (!element && root && Array.isArray(anchor.path)) element = resolveElementPath(root, anchor.path);
+        if (element) {
+          const rect = element.getBoundingClientRect();
+          const pointY = window.scrollY + rect.top + rect.height * clamp01(anchor.ry);
+          const desiredViewportY = window.innerHeight * clamp01(anchor.viewportYRatio ?? .52);
+          top = pointY - desiredViewportY;
+        }
+      }
+
+      if (top == null) {
+        const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        top = max * Math.min(1, Math.max(0, Number(scroll.ratio) || 0));
+      }
+
+      const maxTop = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      top = Math.max(0, Math.min(maxTop, top));
+      if (Math.abs(window.scrollY - top) > 8) {
+        watchProgrammaticScrollUntil = performance.now() + 220;
+        window.scrollTo({ top, behavior: "auto" });
+      }
     });
   }
 
@@ -953,11 +1057,32 @@
       hand.classList.remove("visible", "pressing");
       return;
     }
+
+    if (VIEW_MODE === "spectator" && !spectatorFollowIsPaused()) {
+      ensureSpectatorCursorVisible(cursor, false);
+    }
+
     const point = resolveCursorPoint(cursor);
     hand.style.left = `${point.x}px`;
     hand.style.top = `${point.y}px`;
     hand.classList.toggle("pressing", Boolean(cursor.pressing));
     hand.classList.add("visible");
+  }
+
+  function ensureSpectatorCursorVisible(cursor, force = false) {
+    if (VIEW_MODE !== "spectator" || !cursor || !cursor.visible) return;
+    if (!force && spectatorFollowIsPaused()) return;
+    const now = performance.now();
+    if (!force && now - watchLastCursorAutoScrollAt < 220) return;
+    const point = resolveCursorPoint(cursor);
+    const topSafe = 125;
+    const bottomSafe = window.innerHeight - 145;
+    if (!force && point.y >= topSafe && point.y <= bottomSafe) return;
+    const delta = point.y - window.innerHeight * .50;
+    if (Math.abs(delta) < 28) return;
+    watchLastCursorAutoScrollAt = now;
+    watchProgrammaticScrollUntil = now + 240;
+    window.scrollBy({ top: delta, behavior: "auto" });
   }
 
   function setupQuestionImageDialog() {
@@ -1066,11 +1191,14 @@
       pressing = false;
       document.getElementById("reactionDock")?.classList.remove("gameplay-active");
       update(event, true);
+      // v40: ドラッグ終了やクリック後の確定状態を、通常のMutation監視任せにせず必ず届ける。
+      setTimeout(() => scheduleWatchSnapshot(true), 30);
     }, { passive: true });
     document.addEventListener("pointercancel", event => {
       pressing = false;
       document.getElementById("reactionDock")?.classList.remove("gameplay-active");
       update(event, true);
+      setTimeout(() => scheduleWatchSnapshot(true), 30);
     }, { passive: true });
     window.addEventListener("blur", () => {
       pressing = false;
@@ -1235,23 +1363,45 @@
   }
 
   function chooseGrade(grade) {
-    state.currentGrade = grade;
+    if (gradeTransitionTimer) return;
     const q = questions[state.questionIndex];
-    const unplayed = Object.keys(attractions).filter(id => !state.played.includes(id));
-    let recs;
-    if (grade === "D") {
-      recs = shuffle(unplayed.length >= 3 ? unplayed : Object.keys(attractions)).slice(0, 3);
-    } else {
-      recs = [...q.recs[grade]];
-      const sideCandidates = unplayed.filter(id => !recs.includes(id));
-      const fallback = Object.keys(attractions).filter(id => !recs.includes(id));
-      const side = randomOne(sideCandidates.length ? sideCandidates : fallback);
-      if (side) recs.push(side);
+
+    // v40: 観戦席にも「どれを選んだか」が見える時間を作る。
+    const buttons = Array.from(document.querySelectorAll("[data-grade]"));
+    buttons.forEach(btn => {
+      const selected = btn.dataset.grade === grade;
+      btn.disabled = true;
+      btn.classList.toggle("watch-selected", selected);
+      btn.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    const grid = document.querySelector(".self-grid");
+    if (grid) {
+      const echo = document.createElement("div");
+      echo.className = "grade-watch-echo";
+      echo.textContent = `${grade} を選びました`;
+      grid.insertAdjacentElement("afterend", echo);
     }
-    state.shownChoices = recs;
-    state.history.push({ question: q.id, grade, answerText: state.answerText });
-    saveState();
-    setScreen("recommend");
+    scheduleWatchSnapshot(true);
+
+    gradeTransitionTimer = setTimeout(() => {
+      gradeTransitionTimer = 0;
+      state.currentGrade = grade;
+      const unplayed = Object.keys(attractions).filter(id => !state.played.includes(id));
+      let recs;
+      if (grade === "D") {
+        recs = shuffle(unplayed.length >= 3 ? unplayed : Object.keys(attractions)).slice(0, 3);
+      } else {
+        recs = [...q.recs[grade]];
+        const sideCandidates = unplayed.filter(id => !recs.includes(id));
+        const fallback = Object.keys(attractions).filter(id => !recs.includes(id));
+        const side = randomOne(sideCandidates.length ? sideCandidates : fallback);
+        if (side) recs.push(side);
+      }
+      state.shownChoices = recs;
+      state.history.push({ question: q.id, grade, answerText: state.answerText });
+      saveState();
+      setScreen("recommend");
+    }, 900);
   }
 
   function renderRecommendations() {
@@ -1495,7 +1645,7 @@
         toast.textContent = "ゴール！ ビリビリせずに抜けられたかな？ ✨";
         toast.classList.add("show");
         draw();
-        setTimeout(() => finishAttraction({ "ゴールまでの時間": formatDuration(seconds), "電線に触れた回数": `${hitCount}回` }), 700);
+        setTimeout(() => finishAttraction({ "ゴールまでの時間": formatDuration(seconds), "電線に触れた回数": `${hitCount}回` }), 1100);
       }
     });
 
@@ -1796,7 +1946,7 @@
         status.textContent = "ゴール！ 🎉";
         fork.innerHTML = `<div class="color-maze-finish">🎨 → 🏁<br><strong>色ことば迷路、クリア！</strong></div>`;
         const seconds = (performance.now() - startedAt) / 1000;
-        setTimeout(() => finishAttraction({ "クリアまでの時間": formatDuration(seconds), "戻った回数": `${backtracks}回` }), 850);
+        setTimeout(() => finishAttraction({ "クリアまでの時間": formatDuration(seconds), "戻った回数": `${backtracks}回` }), 1200);
         return;
       }
 
@@ -1958,7 +2108,7 @@
           active = false;
           const seconds = (performance.now() - startedAt) / 1000;
           board.querySelectorAll(".memory-card").forEach(b => b.disabled = true);
-          setTimeout(() => finishAttraction({ "クリアまでの時間": formatDuration(seconds), "カードをめくった回数": `${flips}回` }), 750);
+          setTimeout(() => finishAttraction({ "クリアまでの時間": formatDuration(seconds), "カードをめくった回数": `${flips}回` }), 1200);
         }
         return;
       }
@@ -2132,7 +2282,7 @@
       toast.textContent = "できた！ 3秒キープできたよ 🎉";
       toast.classList.add("show");
       status.textContent = "最後までホールドできたよ！ 🎉";
-      setTimeout(() => finishAttraction({ "ホールドできた時間": "3.0秒", "やり直した回数": `${retries}回` }), 650);
+      setTimeout(() => finishAttraction({ "ホールドできた時間": "3.0秒", "やり直した回数": `${retries}回` }), 1100);
     }
 
     function resetProgress() {
@@ -2278,7 +2428,7 @@
       stage.classList.remove("release-pop");
       void stage.offsetWidth;
       stage.classList.add("release-pop");
-      setTimeout(() => finishAttraction({ "離したところ": relation.record, "押していた時間": formatDuration(heldMs / 1000) }), 950);
+      setTimeout(() => finishAttraction({ "離したところ": relation.record, "押していた時間": formatDuration(heldMs / 1000) }), 1700);
     }
 
     function positionBalloon(ratio) {
@@ -2432,12 +2582,14 @@
 
       toast.classList.remove("show");
       placeInBin(ball, color);
+      // v40: 観戦席で「カゴの外に一瞬残る」を防ぐため、確定位置をすぐ送る。
+      scheduleWatchSnapshot(true);
       sortedCount += 1;
       status.textContent = sortedCount < 6 ? `あと ${6 - sortedCount}こ！ 残りのボールが前へころん♪ 次を見てからつかもう 👀` : "ぜんぶ仕分けできたよ！ 🎉";
       dragging = null;
       if (sortedCount === 6) {
         active = false;
-        setTimeout(() => finishAttraction({ "仕分けた個数": "6個", "入れ直した回数": `${retries}回` }), 450);
+        setTimeout(() => finishAttraction({ "仕分けた個数": "6個", "入れ直した回数": `${retries}回` }), 1100);
       }
     }
 
@@ -2560,7 +2712,7 @@
         active = false;
         const seconds = (performance.now() - startedAt) / 1000;
         status.textContent = "ぜんぶ押せたよ！ 🎉";
-        setTimeout(() => finishAttraction({ "クリアまでの時間": formatDuration(seconds), "押し直した回数": `${retries}回` }), 420);
+        setTimeout(() => finishAttraction({ "クリアまでの時間": formatDuration(seconds), "押し直した回数": `${retries}回` }), 900);
         return;
       }
 
@@ -2651,7 +2803,7 @@
       stage.classList.remove("stop-pop");
       void stage.offsetWidth;
       stage.classList.add("stop-pop");
-      setTimeout(() => finishAttraction({ "止まったところ": relation.record, "スタートからの時間": formatDuration(seconds) }), 900);
+      setTimeout(() => finishAttraction({ "止まったところ": relation.record, "スタートからの時間": formatDuration(seconds) }), 1800);
     };
 
     function moveMarker(now) {
@@ -2803,7 +2955,10 @@
         active = false;
         tracing = false;
         const seconds = (performance.now() - startedAt) / 1000;
-        finishAttraction({ "ゴールまでの時間": formatDuration(seconds), "レールから外れた回数": `${offRailCount}回` });
+        status.textContent = "右の駅まで到着！ 🎉";
+        draw();
+        scheduleWatchSnapshot(true);
+        setTimeout(() => finishAttraction({ "ゴールまでの時間": formatDuration(seconds), "レールから外れた回数": `${offRailCount}回` }), 1200);
       }
     });
 
@@ -3029,7 +3184,7 @@ function setupDeliveryGame() {
       setTimeout(() => finishAttraction({
         'お届けまでの時間': formatDuration(seconds),
         '障害物にぶつかった回数': `${hitCount}回`
-      }), 800);
+      }), 1200);
     }
   });
 
@@ -3329,7 +3484,7 @@ function setupBlocksGame() {
       '完成した形':'雪だるま完成！',
       '置き直した回数':`${rearrangeCount}回`,
       'かかった時間':`${((performance.now()-startedAt)/1000).toFixed(1)}秒`
-    }), 850);
+    }), 1200);
   };
 
   window.addEventListener('resize', () => {
@@ -3572,7 +3727,7 @@ function setupFaceGame() {
     setTimeout(() => finishAttraction({
       '完成したケーキ': 'いちご4つでへんてこかわいく完成！',
       '置き直した回数': `${rearrangeCount}回`
-    }), 900);
+    }), 1200);
   };
 
 

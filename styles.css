@@ -900,7 +900,8 @@ button:disabled {
   transform: translate(14px, 10px) rotate(-10deg) scale(.82);
   transform-origin: 45% 80%;
   filter: drop-shadow(0 4px 5px rgba(75, 48, 52, .22));
-  transition: opacity .10s ease, transform .10s ease;
+  transition: left .11s linear, top .11s linear, opacity .10s ease, transform .10s ease;
+  will-change: left, top, transform, opacity;
 }
 .observer-hand.visible {
   opacity: .96;
@@ -1684,4 +1685,33 @@ button:disabled {
   .topbar-actions { max-width: none; justify-content: flex-start; }
   .reaction-menu { grid-template-columns: repeat(3, 38px); }
   .reaction-menu button { width: 38px; height: 38px; }
+}
+
+
+/* v40: 観戦して楽しいための小さな補助 */
+.choice-button.watch-selected {
+  border-color: #c87383;
+  background: #fff0f3;
+  box-shadow: 0 0 0 3px rgba(200,115,131,.13), 0 8px 20px rgba(92,52,67,.10);
+  transform: translateY(-1px);
+}
+.grade-watch-echo {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff4d8;
+  color: #765b22;
+  font-weight: 800;
+  text-align: center;
+}
+.watch-follow-button {
+  border-color: #d6c8ef;
+  background: #f5f0ff;
+  color: #65517d;
+}
+.watch-follow-button[hidden] { display: none !important; }
+.player-mode .watch-follow-button { display: none !important; }
+.choice-button.watch-selected:disabled {
+  opacity: 1;
+  cursor: default;
 }
