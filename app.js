@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v41";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v42";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -195,7 +195,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v41";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v42";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -497,7 +497,9 @@
       geometry: snapshot.geometry
     });
     if (!force && signature === watchLastSnapshotSignature && !snapshot.canvases.length) {
-      emitWatchMessage({ type: "scroll", scroll: snapshot.scroll });
+      // v42: 画面が変わっていない時にscrollだけを周期送信しない。
+      // 実スクロールはwindowのscrollイベント、画面切替はsnapshot側で同期する。
+      // 同じ位置情報を定期的に再適用すると、観戦席のレイアウト差で上下往復が起きうる。
       return;
     }
     watchLastSnapshotSignature = signature;
@@ -640,7 +642,8 @@
 
   function applyWatchSnapshot(snapshot) {
     if (!snapshot) return;
-    if (snapshot.html !== watchLastHtml) {
+    const htmlChanged = snapshot.html !== watchLastHtml;
+    if (htmlChanged) {
       app.innerHTML = snapshot.html;
       watchLastHtml = snapshot.html;
     }
@@ -681,7 +684,9 @@
     applyWatchGeometry(snapshot.geometry);
     syncDialogMirror(dialog, snapshot.dialog);
     syncDialogMirror(imageDialog, snapshot.imageDialog);
-    applySyncedScroll(snapshot.scroll);
+    // v42: snapshotのたびにスクロール位置を再適用しない。
+    // 初回/画面切替時だけsnapshotの位置を使い、その後はプレイヤーの実scrollイベントに任せる。
+    if (htmlChanged || !watchLastReceivedScroll) applySyncedScroll(snapshot.scroll);
     updateWatchStatus("観戦中・ライブ同期", "connected");
     if (watchLastCursor) applySyncedCursor(watchLastCursor);
   }
