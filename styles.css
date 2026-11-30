@@ -1602,12 +1602,12 @@ button:disabled {
   pointer-events: auto;
 }
 .reaction-dock.ready:hover,
-.reaction-dock.menu-open { opacity: 1; }
-.reaction-dock.gameplay-active:not(.menu-open) {
-  opacity: .08;
-  pointer-events: none;
+.reaction-dock.menu-open { opacity: .94; }
+.reaction-dock.gameplay-active {
+  opacity: .34;
 }
 .reaction-toggle {
+  display: none !important;
   width: 40px;
   height: 40px;
   min-height: 40px;
@@ -1622,7 +1622,7 @@ button:disabled {
 }
 .reaction-menu {
   display: grid;
-  grid-template-columns: repeat(3, 40px);
+  grid-template-columns: repeat(6, 40px);
   gap: 6px;
   padding: 7px;
   border: 1px solid #eaded4;

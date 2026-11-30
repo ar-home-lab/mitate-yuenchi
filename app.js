@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v42";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v43";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -195,7 +195,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v42";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v43";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -865,32 +865,19 @@
     const dock = document.getElementById("reactionDock");
     const toggle = document.getElementById("reactionToggle");
     const menu = document.getElementById("reactionMenu");
-    if (!dock || !toggle || !menu) return;
+    if (!dock || !menu) return;
 
-    toggle.textContent = "💭";
-    toggle.setAttribute("aria-label", "気持ちアイコンを選ぶ");
-
-    toggle.addEventListener("click", () => {
-      const willOpen = menu.hidden;
-      if (willOpen) {
-        // 開いた瞬間のゲーム上のおてて位置を固定する。
-        // ここからアイコンを選びにマウスを動かしても、反応の出現地点は変わらない。
-        watchReactionAnchorCursor = watchLastGameplayCursor || watchLastCursor || watchReactionAnchorCursor;
-        positionReactionDock(watchReactionAnchorCursor, true);
-      }
-      menu.hidden = !willOpen;
-      dock.classList.toggle("menu-open", willOpen);
-      toggle.setAttribute("aria-expanded", String(willOpen));
-      if (willOpen) requestAnimationFrame(() => positionReactionDock(watchReactionAnchorCursor, true));
-    });
+    // v43: 気持ちアイコンは常時6個を見せ、1クリックで送れるようにする。
+    // 「💭を開く → 選ぶ」の1手をなくし、遊具中でも反応を出しやすくする。
+    if (toggle) toggle.hidden = true;
+    menu.hidden = false;
+    dock.classList.add("ready", "menu-open");
 
     menu.querySelectorAll("[data-reaction]").forEach(button => {
       button.addEventListener("click", () => {
-        sendReaction(button.dataset.reaction || "✨", watchReactionAnchorCursor || watchLastGameplayCursor);
-        menu.hidden = true;
-        dock.classList.remove("menu-open");
-        toggle.setAttribute("aria-expanded", "false");
-        requestAnimationFrame(() => positionReactionDock(watchLastGameplayCursor, false));
+        const anchor = watchLastGameplayCursor || watchLastCursor || watchReactionAnchorCursor;
+        sendReaction(button.dataset.reaction || "✨", anchor);
+        requestAnimationFrame(() => positionReactionDock(watchLastGameplayCursor || anchor, true));
       });
     });
 
@@ -916,20 +903,11 @@
     const dock = document.getElementById("reactionDock");
     if (!dock || !cursor) return;
     const point = resolveCursorPoint(cursor);
-    const menuWidth = menuOpen ? 190 : 46;
-    const menuHeight = menuOpen ? 98 : 46;
+    const menuWidth = 288;
+    const menuHeight = 56;
 
-    // 閉じた💭はカーソルの「そば」にはいるけど、掴みたい一点そのものは塞がない。
-    // さらに近づいたら鬼ごっこにならないよう、その場で待つ。
-    if (!menuOpen && dock.classList.contains("ready")) {
-      const rect = dock.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      if (Math.hypot(point.x - cx, point.y - cy) < 135) return;
-    }
-
-    const gapX = menuOpen ? 62 : 58;
-    const gapY = menuOpen ? 34 : 28;
+    const gapX = 58;
+    const gapY = 34;
     const candidates = [
       [point.x + gapX, point.y - gapY],
       [point.x + gapX, point.y + gapY],
@@ -964,9 +942,10 @@
   function showReactionBubble(emoji, cursor) {
     const bubble = document.getElementById("reactionBubble");
     if (!bubble) return;
-    const point = resolveCursorPoint(cursor);
-    const x = Math.min(window.innerWidth - 70, Math.max(12, point.x));
-    const y = Math.min(window.innerHeight - 70, Math.max(12, point.y));
+    const point = clampSpectatorCursorPoint(resolveCursorPoint(cursor));
+    // v43: bubbleは上へ30pxほど浮くので、その分も含めて安全域を確保する。
+    const x = Math.min(window.innerWidth - 76, Math.max(10, point.x));
+    const y = Math.min(window.innerHeight - 54, Math.max(46, point.y));
     bubble.textContent = emoji;
     bubble.style.left = `${x}px`;
     bubble.style.top = `${y}px`;
@@ -1053,6 +1032,20 @@
     };
   }
 
+  function clampSpectatorCursorPoint(point) {
+    if (VIEW_MODE !== "spectator") return point;
+    // v43: 観戦者が手動スクロールしてプレイヤーの操作位置が画面外になっても、
+    // おててだけは画面端で踏みとどまる。ページ自体は動かさない。
+    const padLeft = 8;
+    const padTop = 8;
+    const padRight = 58;
+    const padBottom = 62;
+    return {
+      x: Math.min(window.innerWidth - padRight, Math.max(padLeft, point.x)),
+      y: Math.min(window.innerHeight - padBottom, Math.max(padTop, point.y))
+    };
+  }
+
   function applySyncedCursor(cursor) {
     if (!cursor) return;
     watchLastCursor = cursor;
@@ -1063,9 +1056,9 @@
       return;
     }
 
-    // v41: カーソルは現在の観戦席表示の中で位置だけ更新する。
-    // ページ自体のスクロールは applySyncedScroll() だけが担当する。
-    const point = resolveCursorPoint(cursor);
+    // v43: 観戦席では、プレイヤーの操作位置が画面外へ出ても
+    // ページを動かさず、おててだけを画面端にクランプして見失わないようにする。
+    const point = clampSpectatorCursorPoint(resolveCursorPoint(cursor));
     hand.style.left = `${point.x}px`;
     hand.style.top = `${point.y}px`;
     hand.classList.toggle("pressing", Boolean(cursor.pressing));
@@ -1151,8 +1144,7 @@
       const cursor = cursorPayloadFromEvent(event, true, pressing);
       watchLastCursor = cursor;
       watchLastGameplayCursor = cursor;
-      const reactionMenu = document.getElementById("reactionMenu");
-      if (!reactionMenu || reactionMenu.hidden) positionReactionDock(cursor, false);
+      positionReactionDock(cursor, true);
       const point = resolveCursorPoint(cursor);
       hand.style.left = `${point.x}px`;
       hand.style.top = `${point.y}px`;
