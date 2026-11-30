@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v43";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v44";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -195,7 +195,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v43";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v44";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -1385,11 +1385,18 @@
 
   function renderRecommendations() {
     const grade = state.currentGrade;
+    const q = questions[state.questionIndex];
+    const gradeText = grade && q?.self?.[grade] ? q.self[grade] : "";
     const freeMode = grade === "D";
     const choices = state.shownChoices;
     app.innerHTML = `
       <section class="panel">
         ${progressHtml()}
+        ${gradeText ? `
+          <div class="answer-reveal" style="margin:0 0 22px">
+            <span class="small-note">今回の自己判定</span><br>
+            <strong>${escapeHtml(grade)}　${escapeHtml(gradeText)}</strong>
+          </div>` : ""}
         ${freeMode ? `
           <div class="recommend-block">
             <p class="eyebrow">見立て保留</p>
@@ -3087,6 +3094,8 @@ function setupDeliveryGame() {
   const grabRadius = 50;
   const goalRadius = 42;
   const bounds = { left: 28, top: 28, right: 692, bottom: 392 };
+  // v44: 見た目より早く当たる感覚を減らすため、障害物側の当たり判定を少し内側へ。
+  const obstacleCollisionInset = 7;
   const obstacles = [
     { type: 'rect', x: 170, y: 225, w: 150, h: 72, emoji: '🧱', label: 'レンガの壁' },
     { type: 'circle', x: 480, y: 325, r: 60, emoji: '🌳', label: '大きな木' },
@@ -3201,10 +3210,17 @@ function setupDeliveryGame() {
     const padded = packageRadius + margin;
     if (p[0] - padded < bounds.left || p[0] + padded > bounds.right || p[1] - padded < bounds.top || p[1] + padded > bounds.bottom) return false;
     return !obstacles.some(o => {
-      if (o.type === 'circle') return distance(p, [o.x, o.y]) < o.r + padded;
-      const cx = Math.max(o.x, Math.min(p[0], o.x + o.w));
-      const cy = Math.max(o.y, Math.min(p[1], o.y + o.h));
-      return distance(p, [cx, cy]) < padded + 2;
+      if (o.type === 'circle') {
+        const hitRadius = Math.max(0, o.r - obstacleCollisionInset);
+        return distance(p, [o.x, o.y]) < hitRadius + padded;
+      }
+      const left = o.x + obstacleCollisionInset;
+      const right = o.x + o.w - obstacleCollisionInset;
+      const top = o.y + obstacleCollisionInset;
+      const bottom = o.y + o.h - obstacleCollisionInset;
+      const cx = Math.max(left, Math.min(p[0], right));
+      const cy = Math.max(top, Math.min(p[1], bottom));
+      return distance(p, [cx, cy]) < padded;
     });
   }
 
@@ -3216,10 +3232,17 @@ function setupDeliveryGame() {
   }
 
   function collides(p, o) {
-    if (o.type === 'circle') return distance(p, [o.x, o.y]) < o.r + packageRadius;
-    const cx = Math.max(o.x, Math.min(p[0], o.x + o.w));
-    const cy = Math.max(o.y, Math.min(p[1], o.y + o.h));
-    return distance(p, [cx, cy]) < packageRadius + 2;
+    if (o.type === 'circle') {
+      const hitRadius = Math.max(0, o.r - obstacleCollisionInset);
+      return distance(p, [o.x, o.y]) < hitRadius + packageRadius;
+    }
+    const left = o.x + obstacleCollisionInset;
+    const right = o.x + o.w - obstacleCollisionInset;
+    const top = o.y + obstacleCollisionInset;
+    const bottom = o.y + o.h - obstacleCollisionInset;
+    const cx = Math.max(left, Math.min(p[0], right));
+    const cy = Math.max(top, Math.min(p[1], bottom));
+    return distance(p, [cx, cy]) < packageRadius;
   }
 
   function bump() {
