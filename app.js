@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v44";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v45";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -141,6 +141,8 @@
   let activeQuestionImages = [];
   let activeQuestionImageIndex = 0;
   let activeQuestionImageOpener = null;
+  const questionImagePreloads = new Map();
+  let questionTransitionInProgress = false;
 
   let watchChannel = null;
   let watchRealtimeClient = null;
@@ -187,6 +189,8 @@
     setupObserverHand();
     setupReactionDock();
     setupPlayerWatchSync();
+    // v45: 最初の共通問題は入園前から先読みする。
+    preloadQuestionImages(state.questionIndex);
     render();
     scheduleWatchSnapshot(true);
   }
@@ -195,7 +199,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v44";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v45";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -1065,6 +1069,35 @@
     hand.classList.add("visible");
   }
 
+  function preloadQuestionImage(src) {
+    const cached = questionImagePreloads.get(src);
+    if (cached) return cached.ready;
+
+    const image = new Image();
+    image.decoding = "async";
+
+    const ready = new Promise(resolve => {
+      image.onload = () => {
+        if (typeof image.decode === "function") {
+          image.decode().catch(() => {}).finally(() => resolve(true));
+        } else {
+          resolve(true);
+        }
+      };
+      image.onerror = () => resolve(false);
+    });
+
+    questionImagePreloads.set(src, { image, ready });
+    image.src = src;
+    return ready;
+  }
+
+  function preloadQuestionImages(index) {
+    const q = questions[index];
+    if (!q) return Promise.resolve([]);
+    return Promise.all(q.images.map(item => preloadQuestionImage(item.src)));
+  }
+
   function setupQuestionImageDialog() {
     if (!imageDialog) return;
 
@@ -1255,11 +1288,31 @@
         </div>
         <p class="small-note" style="margin-top:18px">MVPでは12種類すべてのレベル1を実際に遊べます。気になる遊具から自由に試してね。</p>
       </section>`;
-    document.getElementById("startVisit").onclick = () => setScreen("question");
+    document.getElementById("startVisit").onclick = async event => {
+      if (questionTransitionInProgress) return;
+      questionTransitionInProgress = true;
+      const button = event.currentTarget;
+      const originalText = button.textContent;
+      button.disabled = true;
+      button.textContent = "画像を準備中…";
+      try {
+        await preloadQuestionImages(state.questionIndex);
+        setScreen("question");
+      } finally {
+        questionTransitionInProgress = false;
+        if (button.isConnected) {
+          button.disabled = false;
+          button.textContent = originalText;
+        }
+      }
+    };
   }
 
   function renderQuestion() {
     const q = questions[state.questionIndex];
+    // v45: 今の問題を解いている間に、次の問題画像まで先回りして準備する。
+    // 将来15問へ増えても全画像は一括ロードせず、「今＋次」だけに抑える。
+    preloadQuestionImages(state.questionIndex + 1);
     const imgs = q.images.map((i, index) => `
       <figure class="image-frame">
         <button class="question-image-button" type="button" data-question-image-index="${index}" aria-label="${escapeHtml(i.label)}を拡大表示">
@@ -3971,22 +4024,45 @@ function setupFaceGame() {
     if (another) another.onclick = () => setScreen("allAttractions");
   }
 
-  function advanceQuestion() {
+  async function advanceQuestion(event) {
+    if (questionTransitionInProgress) return;
     if (state.questionIndex >= questions.length - 1) {
       setScreen("finish");
       return;
     }
-    state.questionIndex += 1;
-    state.helpStep = 0;
-    state.answerRevealed = false;
-    state.answerText = "";
-    state.currentGrade = null;
-    state.shownChoices = [];
-    state.ridesThisQuestion = 0;
-    state.selectedAttraction = null;
-    state.lastRecord = null;
-    saveState();
-    setScreen("question");
+
+    questionTransitionInProgress = true;
+    const button = event?.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null;
+    const originalText = button?.textContent || "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "次の問題を準備中…";
+    }
+
+    try {
+      const nextIndex = state.questionIndex + 1;
+      // v45: 画面を切り替える前に、次の問題画像の読み込みとデコード完了を待つ。
+      // すでに先読み済みなら、ほぼ即座に進む。
+      await preloadQuestionImages(nextIndex);
+
+      state.questionIndex = nextIndex;
+      state.helpStep = 0;
+      state.answerRevealed = false;
+      state.answerText = "";
+      state.currentGrade = null;
+      state.shownChoices = [];
+      state.ridesThisQuestion = 0;
+      state.selectedAttraction = null;
+      state.lastRecord = null;
+      saveState();
+      setScreen("question");
+    } finally {
+      questionTransitionInProgress = false;
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
   }
 
   function renderFinish() {
