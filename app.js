@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v45";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v46";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -199,7 +199,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v45";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v46";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -871,7 +871,7 @@
     const menu = document.getElementById("reactionMenu");
     if (!dock || !menu) return;
 
-    // v43: 気持ちアイコンは常時6個を見せ、1クリックで送れるようにする。
+    // v43: 気持ちアイコンは常時表示＋1クリックで送れるようにする。
     // 「💭を開く → 選ぶ」の1手をなくし、遊具中でも反応を出しやすくする。
     if (toggle) toggle.hidden = true;
     menu.hidden = false;
@@ -905,41 +905,13 @@
   function positionReactionDock(cursor, menuOpen = false) {
     if (VIEW_MODE !== "player") return;
     const dock = document.getElementById("reactionDock");
-    if (!dock || !cursor) return;
-    const point = resolveCursorPoint(cursor);
-    const menuWidth = 288;
-    const menuHeight = 56;
+    if (!dock) return;
 
-    const gapX = 58;
-    const gapY = 34;
-    const candidates = [
-      [point.x + gapX, point.y - gapY],
-      [point.x + gapX, point.y + gapY],
-      [point.x - menuWidth - gapX, point.y - gapY],
-      [point.x - menuWidth - gapX, point.y + gapY]
-    ];
-
-    // カーソル中心の48px四方を「ゲーム操作優先エリア」にして、💭を重ねない。
-    const avoid = { left: point.x - 24, top: point.y - 24, right: point.x + 24, bottom: point.y + 24 };
-    const clamp = (x, y) => [
-      Math.max(8, Math.min(window.innerWidth - menuWidth - 8, x)),
-      Math.max(8, Math.min(window.innerHeight - menuHeight - 8, y))
-    ];
-    const overlapsAvoid = (x, y) => {
-      const right = x + menuWidth;
-      const bottom = y + menuHeight;
-      return !(right < avoid.left || x > avoid.right || bottom < avoid.top || y > avoid.bottom);
-    };
-
-    let chosen = null;
-    for (const [rawX, rawY] of candidates) {
-      const [x, y] = clamp(rawX, rawY);
-      if (!overlapsAvoid(x, y)) { chosen = [x, y]; break; }
-    }
-    if (!chosen) chosen = clamp(point.x + gapX, point.y + gapY);
-
-    dock.style.left = `${chosen[0]}px`;
-    dock.style.top = `${chosen[1]}px`;
+    // v46: 気持ちアイコンの位置はカーソル追従ではなく、画面右下へ固定。
+    // いつでも見つけやすく、画面端で切れたり、カーソルを追いかけて落ち着かない挙動を避ける。
+    // パレット自体も6個横並びから3×2へ小さくして、ゲーム面へのかぶりを減らす。
+    dock.style.left = "";
+    dock.style.top = "";
     dock.classList.add("ready");
   }
 

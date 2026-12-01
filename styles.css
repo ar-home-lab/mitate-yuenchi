@@ -1585,13 +1585,14 @@ button:disabled {
 
 .reaction-dock {
   position: fixed;
-  left: 14px;
-  top: 14px;
-  right: auto;
-  bottom: auto;
+  right: max(14px, calc(env(safe-area-inset-right, 0px) + 14px));
+  bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+  left: auto;
+  top: auto;
   z-index: 10020;
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
+  justify-content: flex-end;
   gap: 6px;
   opacity: 0;
   pointer-events: none;
@@ -1622,7 +1623,7 @@ button:disabled {
 }
 .reaction-menu {
   display: grid;
-  grid-template-columns: repeat(6, 40px);
+  grid-template-columns: repeat(3, 40px);
   gap: 6px;
   padding: 7px;
   border: 1px solid #eaded4;
@@ -1642,6 +1643,10 @@ button:disabled {
   line-height: 1;
 }
 .reaction-menu button:hover { transform: translateY(-1px) scale(1.04); }
+
+@media (max-width: 520px) {
+  .reaction-dock { right: 10px; bottom: 10px; }
+}
 
 .reaction-bubble {
   position: fixed;
