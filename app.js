@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v46";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v47";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -32,8 +32,8 @@
       category: "2枚の絵の変化を探す",
       prompt: "2枚の絵を見比べて、どこがどう変わったか答えてね！",
       images: [
-        { src: "assets/q1-before.png", label: "1枚目" },
-        { src: "assets/q1-after.png", label: "2枚目" }
+        { src: "assets/q1-before.webp", label: "1枚目" },
+        { src: "assets/q1-after.webp", label: "2枚目" }
       ],
       answer: "正解：画面左側の赤い風船が1個増えて、風船が5個から6個になっています。",
       help: ["画面の左側をよく見てね！", "風船に注目してみてね🎈"],
@@ -53,7 +53,7 @@
       id: 2,
       category: "1枚の絵の異常を探す",
       prompt: "この絵の中に、おかしなところが1つあります。どこがどうおかしいか答えてね！",
-      images: [{ src: "assets/q2.png", label: "問題の絵" }],
+      images: [{ src: "assets/q2.webp", label: "問題の絵" }],
       answer: "正解：画面左下にある自転車の車輪が、丸ではなく四角になっています。",
       help: ["画面の左側をよく見てね！", "乗り物に注目してみてね🚲"],
       self: {
@@ -72,7 +72,7 @@
       id: 3,
       category: "指定されたものを数える",
       prompt: "このメリーゴーラウンドにいる、白い馬は全部で何頭？ 数えて答えてね！",
-      images: [{ src: "assets/q3.png", label: "問題の絵" }],
+      images: [{ src: "assets/q3.webp", label: "問題の絵" }],
       answer: "正解：白い馬は全部で6頭です。",
       help: ["メリーゴーラウンドの下の方を、左から順番に見てみてね！", "見つけた白い馬を、左から1頭ずつ数えてみてね🐴"],
       self: {
@@ -91,7 +91,7 @@
       id: 4,
       category: "位置・向き・関係を見る",
       prompt: "案内係の女の子が指差しているのは、メリーゴーラウンドと観覧車のどちら？ 答えてね！",
-      images: [{ src: "assets/q4.png", label: "問題の絵" }],
+      images: [{ src: "assets/q4.webp", label: "問題の絵" }],
       answer: "正解：案内係の女の子が指差しているのは、画面右側の観覧車です。",
       help: ["案内係の女の子の手をよく見てね！", "人差し指の先を、そのままたどってみてね☝️"],
       self: {
@@ -110,7 +110,7 @@
       id: 5,
       category: "意味と見た目を分ける",
       prompt: "『くま』と書かれた名札をつけているのは、どの着ぐるみ？ 答えてね！",
-      images: [{ src: "assets/q5.png", label: "問題の絵" }],
+      images: [{ src: "assets/q5.webp", label: "問題の絵" }],
       answer: "正解：『くま』の名札をつけているのは、真ん中のうさぎの着ぐるみです。",
       help: ["着ぐるみの見た目だけじゃなく、胸元もよく見てね！", "3つの名札に書かれている文字を読んでみてね📛"],
       self: {
@@ -199,7 +199,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v46";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v47";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
