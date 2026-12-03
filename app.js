@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v47";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v48";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -26,7 +26,7 @@
     delivery: { icon: "🎁", name: "障害物お届け便", desc: "邪魔ものをよけながら荷物を届けよう", implemented: true }
   };
 
-  const questions = [
+  const level1Questions = [
     {
       id: 1,
       category: "2枚の絵の変化を探す",
@@ -127,6 +127,306 @@
     }
   ];
 
+  const questionBank = {
+    1: [
+      { ...level1Questions[0], key: "1-L1", level: 1 },
+      {
+        key: "1-L2",
+        id: 1,
+        level: 2,
+        category: "2枚の絵の変化を探す",
+        prompt: "2枚の絵を見比べて、どこがどう変わったか答えてね！",
+        images: [
+          { src: "assets/q1-l2-before.webp", label: "1枚目" },
+          { src: "assets/q1-l2-after.webp", label: "2枚目" }
+        ],
+        answer: "正解：画面左にある屋台のてっぺんにあった、赤い旗がなくなっています。",
+        help: ["画面の左側をよく見てね！", "左にある屋台のてっぺんに注目してみてね🚩"],
+        self: {
+          A: "屋台の上にあった赤い旗が、なくなったことまで分かった",
+          B: "2枚の絵で、変わったところに気づかなかった",
+          C: "左の屋台のあたりが違うとは感じたけど、赤い旗がなくなったことまでは捉えきれなかった",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["trace", "delivery"],
+          B: ["trace", "electric"],
+          C: ["blocks", "trace"]
+        }
+      },
+      {
+        key: "1-L3",
+        id: 1,
+        level: 3,
+        category: "2枚の絵の変化を探す",
+        prompt: "2枚の絵を見比べて、どこがどう変わったか答えてね！",
+        images: [
+          { src: "assets/q1-l3-before.webp", label: "1枚目" },
+          { src: "assets/q1-l3-after.webp", label: "2枚目" }
+        ],
+        answer: "正解：画面中央右のお菓子屋台にある、3つのガラス瓶のうち、真ん中の瓶の中身が、星形クッキーからハート形クッキーに変わっています。",
+        help: ["画面の中央から右側をよく見てね！", "お菓子屋台に並んでいる、3つのガラス瓶に注目してみてね🍪"],
+        self: {
+          A: "真ん中の瓶の中身が、星形クッキーからハート形クッキーに変わったことまで分かった",
+          B: "2枚の絵で、変わったところに気づかなかった",
+          C: "お菓子屋台やガラス瓶のあたりが違うとは感じたけど、真ん中の瓶のクッキーの形が変わったことまでは捉えきれなかった",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["trace", "delivery"],
+          B: ["trace", "electric"],
+          C: ["sort", "blocks"]
+        }
+      }
+    ],
+    2: [
+      { ...level1Questions[1], key: "2-L1", level: 1 },
+      {
+        key: "2-L2",
+        id: 2,
+        level: 2,
+        category: "1枚の絵の異常を探す",
+        prompt: "絵の中で、どこかおかしいところを1つ見つけて答えてね！",
+        images: [{ src: "assets/q2-l2.webp", label: "問題の絵" }],
+        answer: "正解：大きなベンチの脚が1本なく、3本しかありません。",
+        help: ["画面の右側をよく見てね！", "大きなベンチの足元に注目してみてね🪑"],
+        self: {
+          A: "ベンチの脚が1本なく、3本しかないことまで分かった",
+          B: "絵の中のどこがおかしいのか、わからなかった",
+          C: "ベンチのあたりが変だとは思ったけど、脚が1本足りないことまでははっきり分からなかった",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["face", "blocks"],
+          B: ["electric", "sequence"],
+          C: ["blocks", "sort"]
+        }
+      },
+      {
+        key: "2-L3",
+        id: 2,
+        level: 3,
+        category: "1枚の絵の異常を探す",
+        prompt: "絵の中で、どこかおかしいところを1つ見つけて答えてね！",
+        images: [{ src: "assets/q2-l3.webp", label: "問題の絵" }],
+        answer: "正解：手前にあるシーソーの支点が、真ん中ではなく右側にずれていて、おかしくなっています。",
+        help: ["画面の手前にある遊具をよく見てね！", "シーソーの真ん中あたりに注目してみてね⚖️"],
+        self: {
+          A: "シーソーの支点が真ん中ではなく、右側にずれていることまで分かった",
+          B: "絵の中のどこがおかしいのか、わからなかった",
+          C: "シーソーのあたりが変だとは思ったけど、支点の位置がおかしいことまでははっきり分からなかった",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["face", "blocks"],
+          B: ["electric", "sequence"],
+          C: ["blocks", "delivery"]
+        }
+      }
+    ],
+    3: [
+      { ...level1Questions[2], key: "3-L1", level: 1 },
+      {
+        key: "3-L2",
+        id: 3,
+        level: 2,
+        category: "指定されたものを数える",
+        prompt: "観覧車の赤いゴンドラはいくつある？ 数えて答えてね！",
+        images: [{ src: "assets/q3-l2.webp", label: "問題の絵" }],
+        answer: "正解：赤いゴンドラは4個です。",
+        help: ["観覧車をよく見てね！", "いろいろな色のゴンドラの中から、赤いものだけを数えてみてね🎡"],
+        self: {
+          A: "赤いゴンドラが4個あると分かった",
+          B: "赤いゴンドラを、数える対象としていくつか見落とした",
+          C: "赤いゴンドラはだいたい拾えていたけど、数えた個数が4個からずれた",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["sequence", "memory"],
+          B: ["sequence", "trace"],
+          C: ["sequence", "sort"]
+        }
+      },
+      {
+        key: "3-L3",
+        id: 3,
+        level: 3,
+        category: "指定されたものを数える",
+        prompt: "ピンクの風船はいくつある？答えてね！",
+        images: [{ src: "assets/q3-l3.webp", label: "問題の絵" }],
+        answer: "正解：ピンクの風船は5個です。",
+        help: ["画面の右側をよく見てね！", "屋台の上にある風船の中から、ピンクの風船だけを数えてみてね🎈"],
+        self: {
+          A: "ピンクの風船が5個あると分かった",
+          B: "ピンクの風船の数が分からなかった",
+          C: "ピンクの風船を数えようとしたけど、重なっていて自信が持てなかった",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["sequence", "sort"],
+          B: ["sort", "trace"],
+          C: ["sequence", "trace"]
+        }
+      }
+    ],
+    4: [
+      { ...level1Questions[3], key: "4-L1", level: 1 },
+      {
+        key: "4-L2",
+        id: 4,
+        level: 2,
+        category: "位置・向き・関係を見る",
+        prompt: "屋台とベンチの間にあるものは何？ 答えてね！",
+        images: [{ src: "assets/q4-l2.webp", label: "問題の絵" }],
+        answer: "正解：屋台とベンチの間にあるのは、街灯です。",
+        help: ["屋台とベンチがどこにあるか、まず確認してみてね！", "左の屋台と右のベンチの、ちょうど間にあるものを見てみてね💡"],
+        self: {
+          A: "屋台とベンチの間にあるのが街灯だと分かった",
+          B: "屋台・ベンチ・街灯など、必要な対象をうまく見つけられなかった",
+          C: "屋台とベンチは見えていたけど、『間にあるもの』という位置関係を取り違えた",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["delivery", "face"],
+          B: ["electric", "sequence"],
+          C: ["face", "blocks"]
+        }
+      },
+      {
+        key: "4-L3",
+        id: 4,
+        level: 3,
+        category: "位置・向き・関係を見る",
+        prompt: "観覧車のほうを向いているのは、どの動物？答えてね！",
+        images: [{ src: "assets/q4-l3.webp", label: "問題の絵" }],
+        answer: "正解：猫です。猫は観覧車の左側にいて右を向いているので、観覧車のほうを向いています。",
+        help: ["観覧車がどこにあるか、まず確認してみてね！", "右を向いている猫ときつねを見比べて、観覧車との位置関係を考えてみてね🎡"],
+        self: {
+          A: "猫ときつねの向きだけでなく、観覧車との位置関係まで見て、猫だと分かった",
+          B: "観覧車のほうを向いている動物が、どれか分からなかった",
+          C: "猫ときつねがどちらも右を向いていることには気づいたけど、観覧車との位置関係までは捉えきれなかった",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["delivery", "face"],
+          B: ["electric", "sequence"],
+          C: ["delivery", "blocks"]
+        }
+      }
+    ],
+    5: [
+      { ...level1Questions[4], key: "5-L1", level: 1 },
+      {
+        key: "5-L2",
+        id: 5,
+        level: 2,
+        category: "意味と見た目を分ける",
+        prompt: "『くま』と書かれた名札をつけている着ぐるみの、左隣にいるのは何の着ぐるみ？ 答えてね！",
+        images: [{ src: "assets/q5-l2.webp", label: "問題の絵" }],
+        answer: "正解：うさぎの着ぐるみです。『くま』の名札をつけているのは右のきつねで、その左隣は真ん中のうさぎです。",
+        help: ["まず、『くま』と書かれた名札を探してみてね！", "『くま』の名札をつけている着ぐるみを見つけたら、その左隣を見てみてね👈"],
+        self: {
+          A: "『くま』の名札を見つけて、その左隣がうさぎの着ぐるみだと分かった",
+          B: "『くま』と書かれた名札をうまく見つけられなかった",
+          C: "『くま』の名札は見つけたけど、左隣にいる着ぐるみを取り違えた",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["colorMaze", "memory"],
+          B: ["colorMaze", "sort"],
+          C: ["face", "blocks"]
+        }
+      },
+      {
+        key: "5-L3",
+        id: 5,
+        level: 3,
+        category: "意味と見た目を分ける",
+        prompt: "『くま』と書かれた名札の文字は、何色？答えてね！",
+        images: [{ src: "assets/q5-l3.webp", label: "問題の絵" }],
+        answer: "正解：赤色です。ねこの着ぐるみがつけている名札に『くま』と赤い文字で書かれています。",
+        help: ["まず、4つの名札の中から『くま』と書かれているものを探してみてね！", "ねこの着ぐるみの名札を見て、名札の枠ではなく『くま』という文字そのものの色に注目してみてね🎨"],
+        self: {
+          A: "『くま』と書かれた名札を見つけて、その文字が赤色だと分かった",
+          B: "『くま』と書かれた名札や、文字の色が分からなかった",
+          C: "『くま』と書かれた名札は見つけたけど、文字そのものの色と名札の枠の色などをうまく分けて答えられなかった",
+          D: "上のどれにも当てはまらない／うまく答えられなかった"
+        },
+        recs: {
+          A: ["colorMaze", "memory"],
+          B: ["colorMaze", "sort"],
+          C: ["colorMaze", "sort"]
+        }
+      }
+    ]
+  };
+
+  const GAME_STATE_STORAGE_KEY = "mitateYuenchiStateV48";
+  const QUESTION_SET_SESSION_KEY = "mitateYuenchiQuestionSetV1";
+  const QUESTION_BANK_STORAGE_KEY = "mitateYuenchiQuestionBankV1";
+
+  function loadQuestionBankProgress() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(QUESTION_BANK_STORAGE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveQuestionBankProgress(progress) {
+    try {
+      localStorage.setItem(QUESTION_BANK_STORAGE_KEY, JSON.stringify(progress));
+    } catch {
+      // localStorageが使えない環境では、その回だけのランダム出題として続行する。
+    }
+  }
+
+  function createQuestionSet() {
+    const progress = loadQuestionBankProgress();
+    const selectedKeys = [];
+
+    Object.keys(questionBank).sort((a, b) => Number(a) - Number(b)).forEach(categoryId => {
+      const pool = questionBank[categoryId];
+      const allKeys = pool.map(q => q.key);
+      const previous = progress[categoryId] && typeof progress[categoryId] === "object" ? progress[categoryId] : {};
+      let seen = Array.isArray(previous.seen) ? previous.seen.filter(key => allKeys.includes(key)) : [];
+      const last = allKeys.includes(previous.last) ? previous.last : null;
+      let candidates = allKeys.filter(key => !seen.includes(key));
+
+      if (!candidates.length) {
+        seen = [];
+        candidates = allKeys.filter(key => key !== last);
+        if (!candidates.length) candidates = [...allKeys];
+      }
+
+      const selected = randomOne(candidates);
+      selectedKeys.push(selected);
+      seen.push(selected);
+      progress[categoryId] = { seen, last: selected };
+    });
+
+    saveQuestionBankProgress(progress);
+    try {
+      sessionStorage.setItem(QUESTION_SET_SESSION_KEY, JSON.stringify(selectedKeys));
+    } catch {}
+    return selectedKeys;
+  }
+
+  function getOrCreateQuestionSet() {
+    let keys = null;
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(QUESTION_SET_SESSION_KEY) || "null");
+      if (Array.isArray(parsed) && parsed.length === 5) keys = parsed;
+    } catch {}
+
+    const byKey = new Map(Object.values(questionBank).flat().map(q => [q.key, q]));
+    if (!keys || keys.some(key => !byKey.has(key))) keys = createQuestionSet();
+    return keys.map(key => byKey.get(key));
+  }
+
+  const questions = getOrCreateQuestionSet();
+
   const state = loadState();
   const app = document.getElementById("app");
   const dialog = document.getElementById("confirmDialog");
@@ -180,7 +480,7 @@
     const resetBtn = document.getElementById("resetBtn");
     resetBtn?.addEventListener("click", () => {
       if (confirm("今回の試運転を最初からやり直しますか？")) {
-        sessionStorage.removeItem("mitateYuenchiState");
+        sessionStorage.removeItem(GAME_STATE_STORAGE_KEY);
         location.reload();
       }
     });
@@ -199,7 +499,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v47";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v48";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -1214,14 +1514,14 @@
 
   function loadState() {
     try {
-      return { ...defaultState(), ...(JSON.parse(sessionStorage.getItem("mitateYuenchiState")) || {}) };
+      return { ...defaultState(), ...(JSON.parse(sessionStorage.getItem(GAME_STATE_STORAGE_KEY)) || {}) };
     } catch {
       return defaultState();
     }
   }
 
   function saveState() {
-    sessionStorage.setItem("mitateYuenchiState", JSON.stringify(state));
+    sessionStorage.setItem(GAME_STATE_STORAGE_KEY, JSON.stringify(state));
     scheduleWatchSnapshot(false);
   }
 
@@ -1252,7 +1552,7 @@
     app.innerHTML = `
       <section class="panel start-screen">
         <div class="hero">🎡</div>
-        <p class="eyebrow">見立て遊園地・最初の動く土台</p>
+        <p class="eyebrow">見立て遊園地・共通問題15問</p>
         <h2>今日は、どんなふうに見えるかな。</h2>
         <p class="small-note">共通問題を見て、正解を確認したあとに自分でA〜Dを選びます。おすすめは案内だけ。気になる遊具を自由に選んでね。</p>
         <div class="button-row" style="justify-content:center">
@@ -1402,7 +1702,7 @@
         if (side) recs.push(side);
       }
       state.shownChoices = recs;
-      state.history.push({ question: q.id, grade, answerText: state.answerText });
+      state.history.push({ question: q.id, questionKey: q.key || `${q.id}-L1`, level: q.level || 1, grade, answerText: state.answerText });
       saveState();
       setScreen("recommend");
     }, 900);
@@ -4056,7 +4356,8 @@ function setupFaceGame() {
         </div>
       </section>`;
     document.getElementById("restart").onclick = () => {
-      sessionStorage.removeItem("mitateYuenchiState");
+      sessionStorage.removeItem(GAME_STATE_STORAGE_KEY);
+      sessionStorage.removeItem(QUESTION_SET_SESSION_KEY);
       location.reload();
     };
     document.getElementById("quitGame").onclick = () => setScreen("exit");
