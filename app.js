@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v48";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v49";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -499,7 +499,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v48";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v49";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -1179,7 +1179,7 @@
 
     menu.querySelectorAll("[data-reaction]").forEach(button => {
       button.addEventListener("click", () => {
-        const anchor = watchLastGameplayCursor || watchLastCursor || watchReactionAnchorCursor;
+        const anchor = watchReactionAnchorCursor || watchLastGameplayCursor || watchLastCursor;
         sendReaction(button.dataset.reaction || "✨", anchor);
         requestAnimationFrame(() => positionReactionDock(watchLastGameplayCursor || anchor, true));
       });
@@ -1188,15 +1188,15 @@
     // 将来のAI/MCP接続用。画面上の選択UIをクリックしなくても、
     // 同じreactionイベントを直接送れる細い入口を先に用意しておく。
     window.mitateYuenchiWatch = {
-      react(emoji) { return sendReaction(emoji, watchLastGameplayCursor || watchLastCursor); },
-      reactAt(emoji, cursor) { return sendReaction(emoji, cursor || watchLastGameplayCursor || watchLastCursor); },
+      react(emoji) { return sendReaction(emoji, watchReactionAnchorCursor || watchLastGameplayCursor || watchLastCursor); },
+      reactAt(emoji, cursor) { return sendReaction(emoji, cursor || watchReactionAnchorCursor || watchLastGameplayCursor || watchLastCursor); },
       getLastGameplayCursor() { return watchLastGameplayCursor ? structuredClone(watchLastGameplayCursor) : null; }
     };
   }
 
   function sendReaction(emoji, cursorOverride = null) {
     if (!REACTION_EMOJIS.has(emoji)) return false;
-    const cursor = cursorOverride || watchLastGameplayCursor || watchLastCursor || { visible: false, xRatio: .5, yRatio: .5 };
+    const cursor = cursorOverride || watchReactionAnchorCursor || watchLastGameplayCursor || watchLastCursor || { visible: false, xRatio: .5, yRatio: .5 };
     showReactionBubble(emoji, cursor);
     emitWatchMessage({ type: "reaction", emoji, cursor });
     return true;
@@ -1431,7 +1431,7 @@
     let pressing = false;
     let lastMoveSent = 0;
 
-    const update = (event, force = false) => {
+    const update = (event, force = false, rememberAction = false) => {
       const target = event.target instanceof Element ? event.target : null;
       const inReactionDock = Boolean(target?.closest("#reactionDock"));
       if (inReactionDock) return; // 選択中も、観戦席のおててはゲーム上の元位置に残す。
@@ -1449,6 +1449,10 @@
       const cursor = cursorPayloadFromEvent(event, true, pressing);
       watchLastCursor = cursor;
       watchLastGameplayCursor = cursor;
+      // v49: 気持ちバブルの基準点は、単なるカーソル移動ではなく
+      // ゲーム上で実際にクリック／ドラッグ操作した最後の位置として覚える。
+      // 右下固定パレットへ人間がマウス移動する途中で基準点が上書きされるのを防ぐ。
+      if (rememberAction) watchReactionAnchorCursor = cursor;
       positionReactionDock(cursor, true);
       const point = resolveCursorPoint(cursor);
       hand.style.left = `${point.x}px`;
@@ -1469,19 +1473,19 @@
       if (event.target instanceof Element && event.target.closest("#reactionDock")) return;
       pressing = true;
       document.getElementById("reactionDock")?.classList.add("gameplay-active");
-      update(event, true);
+      update(event, true, true);
     }, { passive: true });
     document.addEventListener("pointerup", event => {
       pressing = false;
       document.getElementById("reactionDock")?.classList.remove("gameplay-active");
-      update(event, true);
+      update(event, true, true);
       // v40: ドラッグ終了やクリック後の確定状態を、通常のMutation監視任せにせず必ず届ける。
       setTimeout(() => scheduleWatchSnapshot(true), 30);
     }, { passive: true });
     document.addEventListener("pointercancel", event => {
       pressing = false;
       document.getElementById("reactionDock")?.classList.remove("gameplay-active");
-      update(event, true);
+      update(event, true, true);
       setTimeout(() => scheduleWatchSnapshot(true), 30);
     }, { passive: true });
     window.addEventListener("blur", () => {
