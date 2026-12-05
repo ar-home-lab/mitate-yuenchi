@@ -4,7 +4,7 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v49";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v50";
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
@@ -499,7 +499,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v49";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v50";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -1556,9 +1556,9 @@
     app.innerHTML = `
       <section class="panel start-screen">
         <div class="hero">🎡</div>
-        <p class="eyebrow">見立て遊園地・共通問題15問</p>
+        <p class="eyebrow">見立て遊園地・共通問題は全15問／この1周では5問</p>
         <h2>今日は、どんなふうに見えるかな。</h2>
-        <p class="small-note">共通問題を見て、正解を確認したあとに自分でA〜Dを選びます。おすすめは案内だけ。気になる遊具を自由に選んでね。</p>
+        <p class="small-note">この1周では、全15問の中から5つの共通問題に挑戦します。正解を確認したあとに自分でA〜Dを選びます。おすすめは案内だけ。気になる遊具を自由に選んでね。</p>
         <div class="button-row" style="justify-content:center">
           <button class="primary" id="startVisit">入園する</button>
         </div>
