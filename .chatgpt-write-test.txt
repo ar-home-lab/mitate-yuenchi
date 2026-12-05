@@ -1,2 +1,0 @@
-ChatGPT write-access test for mitate-yuenchi.
-This file exists only on a temporary test branch.
