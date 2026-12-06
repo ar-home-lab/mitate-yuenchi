@@ -1630,6 +1630,33 @@ button:disabled {
   text-align: left;
 }
 
+.attraction-escape-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 15px;
+  border: 1px solid #e6ddd4;
+  border-radius: 16px;
+  background: #fffdf9;
+}
+.attraction-escape-tools p {
+  margin: 4px 0 0;
+}
+.attraction-escape-buttons {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+@media (max-width: 700px) {
+  .attraction-escape-tools {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .attraction-escape-buttons {
+    justify-content: flex-start;
+  }
+}
+
 .reaction-dock {
   position: fixed;
   right: max(14px, calc(env(safe-area-inset-right, 0px) + 14px));
