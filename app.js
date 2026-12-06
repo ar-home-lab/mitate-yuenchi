@@ -6,7 +6,7 @@
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = RAW_ROOM || "local";
   const IS_ROOM_LAUNCHER = VIEW_MODE === "player" && !RAW_ROOM;
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v52";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v53";
   const WATCH_INSTANCE_STARTED_AT = Date.now();
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${WATCH_INSTANCE_STARTED_AT.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
@@ -567,7 +567,7 @@
     const followBtn = document.getElementById("followPlayerBtn");
     const openBtn = document.getElementById("openSpectatorBtn");
     const resetBtn = document.getElementById("resetBtn");
-    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v52";
+    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v53";
     if (title) title.textContent = "🎟️ 見立て遊園地・入園口";
     if (status) status.hidden = true;
     if (followBtn) followBtn.hidden = true;
@@ -643,7 +643,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v52";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v53";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -1744,6 +1744,7 @@
       played: [],
       ridesThisQuestion: 0,
       selectedAttraction: null,
+      attractionReturnScreen: "recommend",
       lastRecord: null,
       history: []
     };
@@ -2038,6 +2039,7 @@
     dialog.showModal();
     document.getElementById("confirmPlay").onclick = () => {
       dialog.close();
+      state.attractionReturnScreen = state.screen === "allAttractions" ? "allAttractions" : "recommend";
       state.selectedAttraction = id;
       saveState();
       setScreen("attraction");
@@ -2048,39 +2050,83 @@
   function renderAttraction() {
     const id = state.selectedAttraction;
     const a = attractions[id];
-    if (id === "electric") return renderElectricGame();
-    if (id === "trace") return renderTraceGame();
-    if (id === "sequence") return renderSequenceGame();
-    if (id === "stop") return renderStopGame();
-    if (id === "sort") return renderSortGame();
-    if (id === "hold") return renderHoldGame();
-    if (id === "release") return renderReleaseGame();
-    if (id === "memory") return renderMemoryGame();
-    if (id === "colorMaze") return renderColorMazeGame();
-    if (id === "face") return renderFaceGame();
-    if (id === "blocks") return renderBlocksGame();
-    if (id === "delivery") return renderDeliveryGame();
+    const renderer = {
+      electric: renderElectricGame,
+      trace: renderTraceGame,
+      sequence: renderSequenceGame,
+      stop: renderStopGame,
+      sort: renderSortGame,
+      hold: renderHoldGame,
+      release: renderReleaseGame,
+      memory: renderMemoryGame,
+      colorMaze: renderColorMazeGame,
+      face: renderFaceGame,
+      blocks: renderBlocksGame,
+      delivery: renderDeliveryGame
+    }[id];
 
-    app.innerHTML = `
-      <section class="panel game-wrap">
-        <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
-          <h2>${a.icon} ${escapeHtml(a.name)}</h2>
-          <p>${escapeHtml(a.desc)}</p>
-        </div>
-        <div class="game-stage placeholder-stage">
+    if (renderer) {
+      renderer();
+    } else {
+      app.innerHTML = `
+        <section class="panel game-wrap">
           <div>
-            <div class="big">🚧</div>
-            <h3>この遊具の中身は、これから建設するよ</h3>
-            <p class="small-note">今は全体の画面遷移を確認するため、試運転として終了画面まで進められます。</p>
-            <button class="primary" id="placeholderStart">スタート！</button>
+            <p class="eyebrow">遊具・MVP試運転</p>
+            <h2>${a.icon} ${escapeHtml(a.name)}</h2>
+            <p>${escapeHtml(a.desc)}</p>
           </div>
-        </div>
-      </section>`;
-    document.getElementById("placeholderStart").onclick = () => {
-      const started = performance.now();
-      setTimeout(() => finishAttraction({ "今日の記録": "MVP画面遷移を試運転", "遊んだ時間": `${((performance.now() - started) / 1000).toFixed(1)}秒` }), 250);
-    };
+          <div class="game-stage placeholder-stage">
+            <div>
+              <div class="big">🚧</div>
+              <h3>この遊具の中身は、これから建設するよ</h3>
+              <p class="small-note">今は全体の画面遷移を確認するため、試運転として終了画面まで進められます。</p>
+              <button class="primary" id="placeholderStart">スタート！</button>
+            </div>
+          </div>
+        </section>`;
+      document.getElementById("placeholderStart").onclick = () => {
+        const started = performance.now();
+        setTimeout(() => finishAttraction({ "今日の記録": "MVP画面遷移を試運転", "遊んだ時間": `${((performance.now() - started) / 1000).toFixed(1)}秒` }), 250);
+      };
+    }
+
+    installAttractionEscapeControls();
+  }
+
+  function installAttractionEscapeControls() {
+    const wrap = app.querySelector(".game-wrap");
+    if (!wrap || wrap.querySelector(".attraction-escape-tools")) return;
+
+    const tools = document.createElement("div");
+    tools.className = "attraction-escape-tools";
+    tools.innerHTML = `
+      <div>
+        <strong>うまく進めない時は</strong>
+        <p class="small-note">無理に別の画面へ移ろうとせず、この遊具を最初からやり直すか、いったん遊具選びへ戻ってね。</p>
+      </div>
+      <div class="button-row attraction-escape-buttons">
+        <button class="secondary" id="restartAttraction" type="button">↻ この遊具を最初から</button>
+        <button class="ghost" id="leaveAttraction" type="button">← この遊具をやめる</button>
+      </div>`;
+
+    const firstStage = wrap.querySelector(".game-stage");
+    if (firstStage) wrap.insertBefore(tools, firstStage);
+    else wrap.appendChild(tools);
+
+    document.getElementById("restartAttraction")?.addEventListener("click", () => {
+      state.lastRecord = null;
+      saveState();
+      location.reload();
+    });
+
+    document.getElementById("leaveAttraction")?.addEventListener("click", () => {
+      const target = state.attractionReturnScreen === "allAttractions" ? "allAttractions" : "recommend";
+      state.selectedAttraction = null;
+      state.lastRecord = null;
+      state.screen = target;
+      saveState();
+      location.reload();
+    });
   }
 
 
@@ -4501,6 +4547,7 @@ function setupFaceGame() {
 }
 
   function finishAttraction(record) {
+    if (state.screen !== "attraction" || !state.selectedAttraction) return;
     const id = state.selectedAttraction;
     if (!state.played.includes(id)) state.played.push(id);
     state.ridesThisQuestion += 1;
