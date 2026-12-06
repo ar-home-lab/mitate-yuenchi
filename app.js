@@ -454,6 +454,7 @@
   const watchNetworkLastSentAt = new Map();
   let watchActivePlayerInstanceId = "";
   let watchActivePlayerLastSeenAt = 0;
+  let watchPlayerConflictDetected = false;
   const watchForeignPlayerInstanceIds = new Set();
   let spectatorWindow = null;
   let watchSnapshotTimer = 0;
@@ -673,9 +674,8 @@
 
   function updateSpectatorPlayerStatus(disconnected = false) {
     if (VIEW_MODE !== "spectator") return;
-    if (watchForeignPlayerInstanceIds.size) {
-      const prefix = disconnected ? "⚠️ 元のプレイヤー切断・" : "⚠️ ";
-      updateWatchStatus(`${prefix}別プレイヤー${watchForeignPlayerInstanceIds.size}件を隔離中`, "warning");
+    if (watchPlayerConflictDetected) {
+      updateWatchStatus(`⚠️ 複数プレイヤーを検出・観戦を停止しました`, "warning");
       return;
     }
     updateWatchStatus(disconnected ? "観戦席：プレイヤーとの接続が切れました" : "観戦中・プレイヤー固定", disconnected ? "waiting" : "connected");
@@ -698,9 +698,12 @@
 
     if (sourceId !== watchActivePlayerInstanceId) {
       watchForeignPlayerInstanceIds.add(sourceId);
-      updateSpectatorPlayerStatus(Date.now() - watchActivePlayerLastSeenAt > 5000);
+      watchPlayerConflictDetected = true;
+      updateSpectatorPlayerStatus(false);
       return false;
     }
+
+    if (watchPlayerConflictDetected) return false;
 
     watchActivePlayerLastSeenAt = Date.now();
     updateSpectatorPlayerStatus(false);
