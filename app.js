@@ -4,8 +4,9 @@
   const urlParams = new URLSearchParams(location.search);
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v50";
-  const WATCH_INSTANCE_ID = `${VIEW_MODE}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v51";
+  const WATCH_INSTANCE_STARTED_AT = Date.now();
+  const WATCH_INSTANCE_ID = `${VIEW_MODE}-${WATCH_INSTANCE_STARTED_AT.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
   const WATCH_NETWORK_ENABLED = WATCH_ROOM !== "local";
@@ -451,6 +452,9 @@
   let watchMessageSeq = 0;
   const watchSeenMessageIds = new Set();
   const watchNetworkLastSentAt = new Map();
+  let watchActivePlayerInstanceId = "";
+  let watchActivePlayerLastSeenAt = 0;
+  const watchForeignPlayerInstanceIds = new Set();
   let spectatorWindow = null;
   let watchSnapshotTimer = 0;
   let watchSnapshotSeq = 0;
@@ -499,7 +503,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v50";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v51";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -570,8 +574,9 @@
             if (VIEW_MODE === "spectator") {
               updateWatchStatus("中継所：接続済み・プレイヤー待ち", "waiting");
               emitWatchMessage({ type: "spectator-ready" });
-            } else if (!watchLastSpectatorPing) {
-              updateWatchStatus("ネット観戦席：待機中", "waiting");
+            } else {
+              if (!watchLastSpectatorPing) updateWatchStatus("ネット観戦席：待機中", "waiting");
+              emitWatchMessage({ type: "player-ready" });
             }
             return;
           }
@@ -583,6 +588,9 @@
         });
 
       window.addEventListener("pagehide", () => {
+        if (VIEW_MODE === "player") {
+          try { emitWatchMessage({ type: "player-left" }); } catch {}
+        }
         try { watchRealtimeChannel?.unsubscribe(); } catch {}
       }, { once: true });
     } catch {
@@ -628,6 +636,8 @@
       protocol: WATCH_PROTOCOL,
       room: WATCH_ROOM,
       sender: VIEW_MODE,
+      instanceId: WATCH_INSTANCE_ID,
+      instanceStartedAt: WATCH_INSTANCE_STARTED_AT,
       sentAt: Date.now(),
       ...payload
     };
@@ -654,6 +664,46 @@
         watchSeenMessageIds.delete(oldest);
       }
     }
+    return true;
+  }
+
+  function watchMessageInstanceId(message) {
+    return typeof message?.instanceId === "string" ? message.instanceId : "";
+  }
+
+  function updateSpectatorPlayerStatus(disconnected = false) {
+    if (VIEW_MODE !== "spectator") return;
+    if (watchForeignPlayerInstanceIds.size) {
+      const prefix = disconnected ? "⚠️ 元のプレイヤー切断・" : "⚠️ ";
+      updateWatchStatus(`${prefix}別プレイヤー${watchForeignPlayerInstanceIds.size}件を隔離中`, "warning");
+      return;
+    }
+    updateWatchStatus(disconnected ? "観戦席：プレイヤーとの接続が切れました" : "観戦中・プレイヤー固定", disconnected ? "waiting" : "connected");
+  }
+
+  function acceptSpectatorPlayerMessage(message) {
+    if (VIEW_MODE !== "spectator") return true;
+    const sourceId = watchMessageInstanceId(message);
+    if (!sourceId) return false;
+
+    if (!watchActivePlayerInstanceId) {
+      // 最初の画面snapshotを送ってきた1インスタンスだけを、この観戦席のプレイヤーとして固定する。
+      // heartbeat/cursorだけで先にロックすると、裏で生まれた別コンテキストを誤って選ぶ可能性がある。
+      if (message.type !== "snapshot") return false;
+      watchActivePlayerInstanceId = sourceId;
+      watchActivePlayerLastSeenAt = Date.now();
+      updateSpectatorPlayerStatus(false);
+      return true;
+    }
+
+    if (sourceId !== watchActivePlayerInstanceId) {
+      watchForeignPlayerInstanceIds.add(sourceId);
+      updateSpectatorPlayerStatus(Date.now() - watchActivePlayerLastSeenAt > 5000);
+      return false;
+    }
+
+    watchActivePlayerLastSeenAt = Date.now();
+    updateSpectatorPlayerStatus(false);
     return true;
   }
 
@@ -686,6 +736,7 @@
         updateWatchStatus("観戦席：未接続", "");
       }
     }, 700);
+    setInterval(() => emitWatchMessage({ type: "player-heartbeat" }), 1400);
   }
 
   function setupSpectatorWatchSync() {
@@ -705,7 +756,12 @@
     });
 
     emitWatchMessage({ type: "spectator-ready" });
-    setInterval(() => emitWatchMessage({ type: "spectator-heartbeat" }), 1400);
+    setInterval(() => {
+      emitWatchMessage({ type: "spectator-heartbeat" });
+      if (watchActivePlayerInstanceId && Date.now() - watchActivePlayerLastSeenAt > 5000) {
+        updateSpectatorPlayerStatus(true);
+      }
+    }, 1400);
   }
 
   function spectatorFollowIsPaused() {
@@ -756,6 +812,11 @@
       return;
     }
 
+    if (!acceptSpectatorPlayerMessage(message)) return;
+    if (message.type === "player-left") {
+      updateSpectatorPlayerStatus(true);
+      return;
+    }
     if (message.type === "snapshot") applyWatchSnapshot(message.snapshot);
     if (message.type === "cursor") applySyncedCursor(message.cursor);
     if (message.type === "reaction") showReactionBubble(message.emoji, message.cursor);
