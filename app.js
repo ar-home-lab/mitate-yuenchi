@@ -2,9 +2,11 @@
   "use strict";
 
   const urlParams = new URLSearchParams(location.search);
+  const RAW_ROOM = urlParams.get("room");
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
-  const WATCH_ROOM = urlParams.get("room") || "local";
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v51";
+  const WATCH_ROOM = RAW_ROOM || "local";
+  const IS_ROOM_LAUNCHER = VIEW_MODE === "player" && !RAW_ROOM;
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v52";
   const WATCH_INSTANCE_STARTED_AT = Date.now();
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${WATCH_INSTANCE_STARTED_AT.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
@@ -362,9 +364,39 @@
     ]
   };
 
-  const GAME_STATE_STORAGE_KEY = "mitateYuenchiStateV48";
-  const QUESTION_SET_SESSION_KEY = "mitateYuenchiQuestionSetV1";
+  const GAME_STATE_STORAGE_KEY = WATCH_NETWORK_ENABLED
+    ? `mitateYuenchiRunStateV1:${WATCH_ROOM}`
+    : "mitateYuenchiStateV48";
+  const QUESTION_SET_SESSION_KEY = WATCH_NETWORK_ENABLED
+    ? `mitateYuenchiQuestionSetV2:${WATCH_ROOM}`
+    : "mitateYuenchiQuestionSetV1";
   const QUESTION_BANK_STORAGE_KEY = "mitateYuenchiQuestionBankV1";
+
+  function readRunStorage(key) {
+    try {
+      const storage = WATCH_NETWORK_ENABLED ? localStorage : sessionStorage;
+      return storage.getItem(key);
+    } catch {
+      try { return sessionStorage.getItem(key); } catch { return null; }
+    }
+  }
+
+  function writeRunStorage(key, value) {
+    try {
+      const storage = WATCH_NETWORK_ENABLED ? localStorage : sessionStorage;
+      storage.setItem(key, value);
+      return;
+    } catch {}
+    try { sessionStorage.setItem(key, value); } catch {}
+  }
+
+  function removeRunStorage(key) {
+    try {
+      const storage = WATCH_NETWORK_ENABLED ? localStorage : sessionStorage;
+      storage.removeItem(key);
+    } catch {}
+    try { sessionStorage.removeItem(key); } catch {}
+  }
 
   function loadQuestionBankProgress() {
     try {
@@ -409,7 +441,7 @@
 
     saveQuestionBankProgress(progress);
     try {
-      sessionStorage.setItem(QUESTION_SET_SESSION_KEY, JSON.stringify(selectedKeys));
+      writeRunStorage(QUESTION_SET_SESSION_KEY, JSON.stringify(selectedKeys));
     } catch {}
     return selectedKeys;
   }
@@ -417,7 +449,7 @@
   function getOrCreateQuestionSet() {
     let keys = null;
     try {
-      const parsed = JSON.parse(sessionStorage.getItem(QUESTION_SET_SESSION_KEY) || "null");
+      const parsed = JSON.parse(readRunStorage(QUESTION_SET_SESSION_KEY) || "null");
       if (Array.isArray(parsed) && parsed.length === 5) keys = parsed;
     } catch {}
 
@@ -426,9 +458,9 @@
     return keys.map(key => byKey.get(key));
   }
 
-  const questions = getOrCreateQuestionSet();
+  const questions = IS_ROOM_LAUNCHER ? [] : getOrCreateQuestionSet();
 
-  const state = loadState();
+  const state = IS_ROOM_LAUNCHER ? defaultState() : loadState();
   const app = document.getElementById("app");
   const dialog = document.getElementById("confirmDialog");
   const dialogBody = document.getElementById("confirmDialogBody");
@@ -474,10 +506,117 @@
   let gradeTransitionTimer = 0;
   const watchCanvasAppliedSeq = new Map();
 
-  if (VIEW_MODE === "spectator") {
+  if (IS_ROOM_LAUNCHER) {
+    setupRoomLauncher();
+  } else if (VIEW_MODE === "spectator") {
     setupSpectatorMode();
   } else {
     setupPlayerMode();
+  }
+
+  function roomLauncherUrl() {
+    const url = new URL(location.href);
+    url.search = "";
+    url.hash = "";
+    return url;
+  }
+
+  function createRoomId() {
+    try {
+      if (crypto?.randomUUID) return crypto.randomUUID();
+    } catch {}
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+
+  function roomUrlPair(roomId) {
+    const player = roomLauncherUrl();
+    player.searchParams.set("room", roomId);
+    const spectator = roomLauncherUrl();
+    spectator.searchParams.set("mode", "spectator");
+    spectator.searchParams.set("room", roomId);
+    return { player: player.href, spectator: spectator.href };
+  }
+
+  async function copyRoomUrl(value, button) {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const temp = document.createElement("textarea");
+      temp.value = value;
+      temp.setAttribute("readonly", "");
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.appendChild(temp);
+      temp.select();
+      try { document.execCommand("copy"); } catch {}
+      temp.remove();
+    }
+    if (!button) return;
+    const original = button.textContent;
+    button.textContent = "コピーしました ✓";
+    setTimeout(() => {
+      if (button.isConnected) button.textContent = original;
+    }, 1400);
+  }
+
+  function setupRoomLauncher() {
+    document.body.classList.add("room-launcher-mode");
+    const eyebrow = document.querySelector(".topbar .eyebrow");
+    const title = document.querySelector(".topbar h1");
+    const status = document.getElementById("watchStatus");
+    const followBtn = document.getElementById("followPlayerBtn");
+    const openBtn = document.getElementById("openSpectatorBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v52";
+    if (title) title.textContent = "🎟️ 見立て遊園地・入園口";
+    if (status) status.hidden = true;
+    if (followBtn) followBtn.hidden = true;
+    if (openBtn) openBtn.hidden = true;
+    if (resetBtn) resetBtn.hidden = true;
+
+    const issue = () => {
+      const pair = roomUrlPair(createRoomId());
+      app.innerHTML = `
+        <section class="panel start-screen room-launcher-card">
+          <div class="hero">🎟️</div>
+          <p class="eyebrow">ふたり専用の観戦ルーム</p>
+          <h2>新しい入園券を発行しました</h2>
+          <p class="small-note">この2つのURLは同じroomのペアです。プレイヤーURLはAIパートナーへ、観戦席URLは見守るユーザーさんが使ってください。</p>
+
+          <div class="room-url-list">
+            <div class="room-url-item">
+              <strong>🎮 プレイヤーURL</strong>
+              <input class="room-url-input" id="playerRoomUrl" type="text" readonly value="${escapeHtml(pair.player)}">
+              <div class="button-row">
+                <button class="primary" id="copyPlayerRoomUrl" type="button">プレイヤーURLをコピー</button>
+              </div>
+            </div>
+
+            <div class="room-url-item">
+              <strong>👀 観戦席URL</strong>
+              <input class="room-url-input" id="spectatorRoomUrl" type="text" readonly value="${escapeHtml(pair.spectator)}">
+              <div class="button-row">
+                <button class="secondary" id="copySpectatorRoomUrl" type="button">観戦席URLをコピー</button>
+                <button class="ghost" id="openSpectatorRoom" type="button">観戦席を開く</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="small-note room-safety-note">同じプレイでは必ず、この2本をセットで使ってください。別のプレイを始める時や、複数プレイヤー警告が出た時は、新しいURLペアを発行してください。</p>
+          <div class="button-row" style="justify-content:center">
+            <button class="ghost" id="issueAnotherRoom" type="button">別のURLペアを発行する</button>
+          </div>
+        </section>`;
+
+      const playerInput = document.getElementById("playerRoomUrl");
+      const spectatorInput = document.getElementById("spectatorRoomUrl");
+      document.getElementById("copyPlayerRoomUrl")?.addEventListener("click", event => copyRoomUrl(playerInput.value, event.currentTarget));
+      document.getElementById("copySpectatorRoomUrl")?.addEventListener("click", event => copyRoomUrl(spectatorInput.value, event.currentTarget));
+      document.getElementById("openSpectatorRoom")?.addEventListener("click", () => window.open(pair.spectator, "_blank", "noopener"));
+      document.getElementById("issueAnotherRoom")?.addEventListener("click", issue);
+    };
+
+    issue();
   }
 
   function setupPlayerMode() {
@@ -485,7 +624,7 @@
     const resetBtn = document.getElementById("resetBtn");
     resetBtn?.addEventListener("click", () => {
       if (confirm("今回の試運転を最初からやり直しますか？")) {
-        sessionStorage.removeItem(GAME_STATE_STORAGE_KEY);
+        removeRunStorage(GAME_STATE_STORAGE_KEY);
         location.reload();
       }
     });
@@ -504,7 +643,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v51";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v52";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -672,10 +811,40 @@
     return typeof message?.instanceId === "string" ? message.instanceId : "";
   }
 
+  function renderSpectatorConflictCard() {
+    if (VIEW_MODE !== "spectator") return;
+    app.inert = false;
+    document.getElementById("observerHand")?.classList.remove("visible", "pressing");
+    document.getElementById("reactionBubble")?.classList.remove("visible");
+    const followBtn = document.getElementById("followPlayerBtn");
+    if (followBtn) followBtn.hidden = true;
+    app.innerHTML = `
+      <section class="panel start-screen spectator-conflict-card">
+        <div class="hero">⚠️</div>
+        <p class="eyebrow">観戦ルームの安全停止</p>
+        <h2>複数のプレイヤーを検出したため、観戦を停止しました</h2>
+        <p>このroomに、複数のプレイヤー画面から通信が届いています。混線を防ぐため、この観戦席はこれ以上どのプレイヤー画面も表示しません。</p>
+        <div class="conflict-steps">
+          <p><strong>1.</strong> AIパートナーのブラウザ操作を停止し、いったんチャットへ戻ってもらってください。</p>
+          <p class="small-note">ChatGPTの場合は、メッセージ送信欄の停止ボタンなどでブラウザ作業を止めてください。</p>
+          <p><strong>2.</strong> 現在のプレイヤー画面と、この観戦席を閉じてください。</p>
+          <p><strong>3.</strong> 下のボタンから新しいURLペアを発行し、新しいプレイヤーURLと、それと対になっている観戦席URLを使って再開してください。</p>
+        </div>
+        <p class="small-note"><strong>この警告が出たroomは、再読み込みしてそのまま使い続けないでください。</strong></p>
+        <div class="button-row" style="justify-content:center">
+          <button class="primary" id="goToRoomLauncher" type="button">新しいプレイ用URLを発行する</button>
+        </div>
+      </section>`;
+    document.getElementById("goToRoomLauncher")?.addEventListener("click", () => {
+      location.href = roomLauncherUrl().href;
+    });
+  }
+
   function updateSpectatorPlayerStatus(disconnected = false) {
     if (VIEW_MODE !== "spectator") return;
     if (watchPlayerConflictDetected) {
       updateWatchStatus(`⚠️ 複数プレイヤーを検出・観戦を停止しました`, "warning");
+      renderSpectatorConflictCard();
       return;
     }
     updateWatchStatus(disconnected ? "観戦席：プレイヤーとの接続が切れました" : "観戦中・プレイヤー固定", disconnected ? "waiting" : "connected");
@@ -1582,14 +1751,14 @@
 
   function loadState() {
     try {
-      return { ...defaultState(), ...(JSON.parse(sessionStorage.getItem(GAME_STATE_STORAGE_KEY)) || {}) };
+      return { ...defaultState(), ...(JSON.parse(readRunStorage(GAME_STATE_STORAGE_KEY)) || {}) };
     } catch {
       return defaultState();
     }
   }
 
   function saveState() {
-    sessionStorage.setItem(GAME_STATE_STORAGE_KEY, JSON.stringify(state));
+    writeRunStorage(GAME_STATE_STORAGE_KEY, JSON.stringify(state));
     scheduleWatchSnapshot(false);
   }
 
@@ -4424,8 +4593,8 @@ function setupFaceGame() {
         </div>
       </section>`;
     document.getElementById("restart").onclick = () => {
-      sessionStorage.removeItem(GAME_STATE_STORAGE_KEY);
-      sessionStorage.removeItem(QUESTION_SET_SESSION_KEY);
+      removeRunStorage(GAME_STATE_STORAGE_KEY);
+      removeRunStorage(QUESTION_SET_SESSION_KEY);
       location.reload();
     };
     document.getElementById("quitGame").onclick = () => setScreen("exit");
