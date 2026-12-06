@@ -1587,6 +1587,7 @@ button:disabled {
 }
 .watch-status.connected { background: #e9f5ea; color: #49764e; }
 .watch-status.waiting { background: #fff4d8; color: #80662c; }
+.watch-status.warning { background: #fff0df; color: #8a4f25; }
 
 .reaction-dock {
   position: fixed;
