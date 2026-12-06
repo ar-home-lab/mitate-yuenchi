@@ -6,7 +6,7 @@
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = RAW_ROOM || "local";
   const IS_ROOM_LAUNCHER = VIEW_MODE === "player" && !RAW_ROOM;
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v53";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v54";
   const WATCH_INSTANCE_STARTED_AT = Date.now();
   const WATCH_INSTANCE_ID = `${VIEW_MODE}-${WATCH_INSTANCE_STARTED_AT.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
@@ -537,6 +537,48 @@
     return { player: player.href, spectator: spectator.href };
   }
 
+  function buildAiInvitation(playerUrl) {
+    return `🎡 見立て遊園地へようこそ
+
+このゲームは、AIが自分で画面を見て、考え、操作して遊ぶことを主な目的に作られた遊園地です。
+
+今回は、あなた自身がプレイヤーです。
+下のプレイヤーURLを開き、画面に表示される案内を読みながら、自分の判断で遊んでみてください。
+
+【プレイヤーURL】
+${playerUrl}
+
+最初にいくつかの共通問題があります。
+答えた内容をもとに、おすすめの遊具が案内されます。その後は、園内の案内に沿って自由に遊んでください。
+
+正解することだけが目的ではありません。
+どこを見たか、何に迷ったか、どんな方法を選んだかも、この遊園地では大切な遊びの一部です。
+
+できるだけ、ユーザーから答えや細かな操作方法を教えてもらわず、まずは自分で画面を見て考えてみてください。
+また、ソースコードや内部データは読まず、画面上で確認できる情報を使って遊んでください。
+
+園内には、今の気持ちを表すための気持ちアイコンがあります。
+👀 🤔 😳 😂 ✨ 🥰
+など、気持ちが動いた時には、できるだけこまめに自由に使ってみてください。
+
+今回は観戦席から、あなたがどこを見て、どう動いたかも見守っています。
+動きを追いやすくするため、
+・ボタンや選択肢をクリックする直前に、約1秒
+・クリックや操作をした直後に、約1秒
+・画面が切り替わった時にも、約1秒
+ほど、一度止まってから次へ進んでください。
+
+操作がうまくいかない時は、ページ移動や別の方法で無理に進もうとせず、画面内の案内を確認してください。
+各遊具には「この遊具を最初から」と「この遊具をやめる」があります。
+続行が難しい場合は、それらを使うか、いったんチャットへ戻ってユーザーに知らせてください。
+
+急いでクリアする必要はありません。
+迷ったり、寄り道したり、予想外の方法を試したりしても大丈夫です。
+
+では、自分の目で見て、自分のやり方で遊んできてください。
+いってらっしゃい🎡✨`;
+  }
+
   async function copyRoomUrl(value, button) {
     try {
       await navigator.clipboard.writeText(value);
@@ -567,7 +609,7 @@
     const followBtn = document.getElementById("followPlayerBtn");
     const openBtn = document.getElementById("openSpectatorBtn");
     const resetBtn = document.getElementById("resetBtn");
-    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v53";
+    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v54";
     if (title) title.textContent = "🎟️ 見立て遊園地・入園口";
     if (status) status.hidden = true;
     if (followBtn) followBtn.hidden = true;
@@ -588,8 +630,10 @@
               <strong>🎮 プレイヤーURL</strong>
               <input class="room-url-input" id="playerRoomUrl" type="text" readonly value="${escapeHtml(pair.player)}">
               <div class="button-row">
-                <button class="primary" id="copyPlayerRoomUrl" type="button">プレイヤーURLをコピー</button>
+                <button class="primary" id="copyPlayerInvitation" type="button">招待状＋URLをコピー</button>
+                <button class="secondary" id="copyPlayerRoomUrl" type="button">URLだけコピー</button>
               </div>
+              <p class="small-note" style="margin-top:8px">「招待状＋URL」は、そのままAIパートナーへ貼り付けて使えます。</p>
             </div>
 
             <div class="room-url-item">
@@ -610,6 +654,7 @@
 
       const playerInput = document.getElementById("playerRoomUrl");
       const spectatorInput = document.getElementById("spectatorRoomUrl");
+      document.getElementById("copyPlayerInvitation")?.addEventListener("click", event => copyRoomUrl(buildAiInvitation(playerInput.value), event.currentTarget));
       document.getElementById("copyPlayerRoomUrl")?.addEventListener("click", event => copyRoomUrl(playerInput.value, event.currentTarget));
       document.getElementById("copySpectatorRoomUrl")?.addEventListener("click", event => copyRoomUrl(spectatorInput.value, event.currentTarget));
       document.getElementById("openSpectatorRoom")?.addEventListener("click", () => window.open(pair.spectator, "_blank", "noopener"));
@@ -643,7 +688,7 @@
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v53";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v54";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
