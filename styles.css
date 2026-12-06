@@ -1589,6 +1589,47 @@ button:disabled {
 .watch-status.waiting { background: #fff4d8; color: #80662c; }
 .watch-status.warning { background: #fff0df; color: #8a4f25; }
 
+.room-launcher-card,
+.spectator-conflict-card {
+  max-width: 860px;
+  margin-inline: auto;
+}
+.room-url-list {
+  display: grid;
+  gap: 16px;
+  margin: 22px 0;
+  text-align: left;
+}
+.room-url-item {
+  padding: 16px;
+  border: 1px solid #eadfd5;
+  border-radius: 18px;
+  background: rgba(255,255,255,.72);
+}
+.room-url-input {
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 1px solid #d8cec5;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: .9rem;
+}
+.room-safety-note {
+  max-width: 680px;
+  margin: 18px auto 0;
+}
+.conflict-steps {
+  max-width: 720px;
+  margin: 20px auto;
+  padding: 16px 18px;
+  border: 1px solid #efd4bb;
+  border-radius: 18px;
+  background: #fff8ef;
+  text-align: left;
+}
+
 .reaction-dock {
   position: fixed;
   right: max(14px, calc(env(safe-area-inset-right, 0px) + 14px));
