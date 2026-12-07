@@ -6,13 +6,25 @@
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = RAW_ROOM || "local";
   const IS_ROOM_LAUNCHER = VIEW_MODE === "player" && !RAW_ROOM;
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v54";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v55";
+  const WATCH_HANDOFF_STORAGE_KEY = RAW_ROOM ? `mitateYuenchiWatchHandoffV1:${WATCH_ROOM}` : "";
   const WATCH_INSTANCE_STARTED_AT = Date.now();
-  const WATCH_INSTANCE_ID = `${VIEW_MODE}-${WATCH_INSTANCE_STARTED_AT.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  const WATCH_INSTANCE_ID = consumeWatchHandoffInstanceId() || `${VIEW_MODE}-${WATCH_INSTANCE_STARTED_AT.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const SUPABASE_URL = "https://htzavycaeadgeppnpzqt.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TaiGDDljWxHLsecoJ1nMKw_eFBlL78j";
   const WATCH_NETWORK_ENABLED = WATCH_ROOM !== "local";
   const WATCH_REALTIME_TOPIC = `mitate-yuenchi:${WATCH_ROOM}`;
+
+  function consumeWatchHandoffInstanceId() {
+    if (VIEW_MODE !== "player" || !WATCH_HANDOFF_STORAGE_KEY) return "";
+    try {
+      const nextId = sessionStorage.getItem(WATCH_HANDOFF_STORAGE_KEY) || "";
+      sessionStorage.removeItem(WATCH_HANDOFF_STORAGE_KEY);
+      return nextId.startsWith("player-") ? nextId : "";
+    } catch {
+      return "";
+    }
+  }
 
   const attractions = {
     electric: { icon: "⚡", name: "ビリビリ電線迷路", desc: "電線に触れないように、ゴールまで進もう", implemented: true },
@@ -486,6 +498,10 @@
   const watchNetworkLastSentAt = new Map();
   let watchActivePlayerInstanceId = "";
   let watchActivePlayerLastSeenAt = 0;
+  let watchExpectedNextPlayerInstanceId = "";
+  let watchExpectedNextPlayerExpiresAt = 0;
+  let watchRetiredPlayerInstanceId = "";
+  let watchRetiredPlayerExpiresAt = 0;
   let watchPlayerConflictDetected = false;
   const watchForeignPlayerInstanceIds = new Set();
   let spectatorWindow = null;
@@ -609,7 +625,7 @@ ${playerUrl}
     const followBtn = document.getElementById("followPlayerBtn");
     const openBtn = document.getElementById("openSpectatorBtn");
     const resetBtn = document.getElementById("resetBtn");
-    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v54";
+    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v55";
     if (title) title.textContent = "🎟️ 見立て遊園地・入園口";
     if (status) status.hidden = true;
     if (followBtn) followBtn.hidden = true;
@@ -670,7 +686,7 @@ ${playerUrl}
     resetBtn?.addEventListener("click", () => {
       if (confirm("今回の試運転を最初からやり直しますか？")) {
         removeRunStorage(GAME_STATE_STORAGE_KEY);
-        location.reload();
+        reloadPlayerWithHandoff();
       }
     });
 
@@ -688,7 +704,7 @@ ${playerUrl}
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v54";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v55";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -856,6 +872,29 @@ ${playerUrl}
     return typeof message?.instanceId === "string" ? message.instanceId : "";
   }
 
+  function createNextPlayerInstanceId() {
+    const startedAt = Date.now();
+    return `player-${startedAt.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function reloadPlayerWithHandoff() {
+    if (VIEW_MODE !== "player" || !WATCH_HANDOFF_STORAGE_KEY) {
+      location.reload();
+      return;
+    }
+
+    const nextInstanceId = createNextPlayerInstanceId();
+    try {
+      sessionStorage.setItem(WATCH_HANDOFF_STORAGE_KEY, nextInstanceId);
+    } catch {
+      location.reload();
+      return;
+    }
+
+    emitWatchMessage({ type: "player-handoff", nextInstanceId });
+    setTimeout(() => location.reload(), WATCH_NETWORK_ENABLED ? 220 : 40);
+  }
+
   function renderSpectatorConflictCard() {
     if (VIEW_MODE !== "spectator") return;
     app.inert = false;
@@ -898,28 +937,63 @@ ${playerUrl}
   function acceptSpectatorPlayerMessage(message) {
     if (VIEW_MODE !== "spectator") return true;
     const sourceId = watchMessageInstanceId(message);
-    if (!sourceId) return false;
+    if (!sourceId || watchPlayerConflictDetected) return false;
+
+    const now = Date.now();
 
     if (!watchActivePlayerInstanceId) {
       // 最初の画面snapshotを送ってきた1インスタンスだけを、この観戦席のプレイヤーとして固定する。
       // heartbeat/cursorだけで先にロックすると、裏で生まれた別コンテキストを誤って選ぶ可能性がある。
       if (message.type !== "snapshot") return false;
       watchActivePlayerInstanceId = sourceId;
-      watchActivePlayerLastSeenAt = Date.now();
+      watchActivePlayerLastSeenAt = now;
       updateSpectatorPlayerStatus(false);
       return true;
     }
 
+    if (sourceId === watchActivePlayerInstanceId && message.type === "player-handoff") {
+      const nextId = typeof message.nextInstanceId === "string" ? message.nextInstanceId : "";
+      if (nextId.startsWith("player-") && nextId !== sourceId) {
+        watchExpectedNextPlayerInstanceId = nextId;
+        watchExpectedNextPlayerExpiresAt = now + 5000;
+      }
+      watchActivePlayerLastSeenAt = now;
+      return true;
+    }
+
+    if (watchExpectedNextPlayerInstanceId && now > watchExpectedNextPlayerExpiresAt) {
+      watchExpectedNextPlayerInstanceId = "";
+      watchExpectedNextPlayerExpiresAt = 0;
+    }
+    if (watchRetiredPlayerInstanceId && now > watchRetiredPlayerExpiresAt) {
+      watchRetiredPlayerInstanceId = "";
+      watchRetiredPlayerExpiresAt = 0;
+    }
+
     if (sourceId !== watchActivePlayerInstanceId) {
+      if (sourceId === watchExpectedNextPlayerInstanceId && now <= watchExpectedNextPlayerExpiresAt) {
+        if (message.type !== "snapshot") return false;
+        watchRetiredPlayerInstanceId = watchActivePlayerInstanceId;
+        watchRetiredPlayerExpiresAt = now + 3000;
+        watchActivePlayerInstanceId = sourceId;
+        watchExpectedNextPlayerInstanceId = "";
+        watchExpectedNextPlayerExpiresAt = 0;
+        watchActivePlayerLastSeenAt = now;
+        updateSpectatorPlayerStatus(false);
+        return true;
+      }
+
+      if (sourceId === watchRetiredPlayerInstanceId && now <= watchRetiredPlayerExpiresAt) {
+        return false;
+      }
+
       watchForeignPlayerInstanceIds.add(sourceId);
       watchPlayerConflictDetected = true;
       updateSpectatorPlayerStatus(false);
       return false;
     }
 
-    if (watchPlayerConflictDetected) return false;
-
-    watchActivePlayerLastSeenAt = Date.now();
+    watchActivePlayerLastSeenAt = now;
     updateSpectatorPlayerStatus(false);
     return true;
   }
@@ -1030,6 +1104,10 @@ ${playerUrl}
     }
 
     if (!acceptSpectatorPlayerMessage(message)) return;
+    if (message.type === "player-handoff") {
+      updateWatchStatus("観戦中・プレイヤー画面を切替中…", "waiting");
+      return;
+    }
     if (message.type === "player-left") {
       updateSpectatorPlayerStatus(true);
       return;
@@ -2161,7 +2239,7 @@ ${playerUrl}
     document.getElementById("restartAttraction")?.addEventListener("click", () => {
       state.lastRecord = null;
       saveState();
-      location.reload();
+      reloadPlayerWithHandoff();
     });
 
     document.getElementById("leaveAttraction")?.addEventListener("click", () => {
@@ -2170,7 +2248,7 @@ ${playerUrl}
       state.lastRecord = null;
       state.screen = target;
       saveState();
-      location.reload();
+      reloadPlayerWithHandoff();
     });
   }
 
@@ -4687,7 +4765,7 @@ function setupFaceGame() {
     document.getElementById("restart").onclick = () => {
       removeRunStorage(GAME_STATE_STORAGE_KEY);
       removeRunStorage(QUESTION_SET_SESSION_KEY);
-      location.reload();
+      reloadPlayerWithHandoff();
     };
     document.getElementById("quitGame").onclick = () => setScreen("exit");
   }
