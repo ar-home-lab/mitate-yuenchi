@@ -6,7 +6,7 @@
   const VIEW_MODE = urlParams.get("mode") === "spectator" ? "spectator" : "player";
   const WATCH_ROOM = RAW_ROOM || "local";
   const IS_ROOM_LAUNCHER = VIEW_MODE === "player" && !RAW_ROOM;
-  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v55";
+  const WATCH_PROTOCOL = "mitate-yuenchi-watch-v56";
   const WATCH_HANDOFF_STORAGE_KEY = RAW_ROOM ? `mitateYuenchiWatchHandoffV1:${WATCH_ROOM}` : "";
   const WATCH_INSTANCE_STARTED_AT = Date.now();
   const WATCH_INSTANCE_ID = consumeWatchHandoffInstanceId() || `${VIEW_MODE}-${WATCH_INSTANCE_STARTED_AT.toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
@@ -625,7 +625,7 @@ ${playerUrl}
     const followBtn = document.getElementById("followPlayerBtn");
     const openBtn = document.getElementById("openSpectatorBtn");
     const resetBtn = document.getElementById("resetBtn");
-    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v55";
+    if (eyebrow) eyebrow.textContent = "PUBLIC ENTRANCE ・ v56";
     if (title) title.textContent = "🎟️ 見立て遊園地・入園口";
     if (status) status.hidden = true;
     if (followBtn) followBtn.hidden = true;
@@ -684,7 +684,7 @@ ${playerUrl}
     document.body.classList.add("player-mode");
     const resetBtn = document.getElementById("resetBtn");
     resetBtn?.addEventListener("click", () => {
-      if (confirm("今回の試運転を最初からやり直しますか？")) {
+      if (confirm("今回のプレイを最初からやり直しますか？")) {
         removeRunStorage(GAME_STATE_STORAGE_KEY);
         reloadPlayerWithHandoff();
       }
@@ -704,7 +704,7 @@ ${playerUrl}
     document.body.classList.add("spectator-mode");
     const eyebrow = document.querySelector(".topbar .eyebrow");
     const title = document.querySelector(".topbar h1");
-    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v55";
+    if (eyebrow) eyebrow.textContent = "VIEW ONLY ・ 観戦席 v56";
     if (title) title.textContent = "👀 見立て遊園地・観戦席";
     const followBtn = document.getElementById("followPlayerBtn");
     if (followBtn) {
@@ -979,6 +979,9 @@ ${playerUrl}
         watchExpectedNextPlayerInstanceId = "";
         watchExpectedNextPlayerExpiresAt = 0;
         watchActivePlayerLastSeenAt = now;
+        // v56: player reload後はsnapshot seqが1から始まるため、
+        // 旧instanceのcanvas連番をここで捨て、新しいcanvas画像を受け入れる。
+        watchCanvasAppliedSeq.clear();
         updateSpectatorPlayerStatus(false);
         return true;
       }
@@ -1919,7 +1922,7 @@ ${playerUrl}
         <div class="button-row" style="justify-content:center">
           <button class="primary" id="startVisit">入園する</button>
         </div>
-        <p class="small-note" style="margin-top:18px">MVPでは12種類すべてのレベル1を実際に遊べます。気になる遊具から自由に試してね。</p>
+        <p class="small-note" style="margin-top:18px">12種類すべての遊具を実際に遊べます。気になる遊具から自由に遊んでね。</p>
       </section>`;
     document.getElementById("startVisit").onclick = async event => {
       if (questionTransitionInProgress) return;
@@ -2153,7 +2156,7 @@ ${playerUrl}
       <div class="confirm-icon">${a.icon}</div>
       <h2>${escapeHtml(a.name)}</h2>
       <p>${escapeHtml(a.desc)}</p>
-      ${!a.implemented ? `<p class="small-note">🚧 MVPではこの遊具の中身は施工中。画面遷移だけ試運転できます。</p>` : ""}
+      ${!a.implemented ? `<p class="small-note">🚧 この遊具の中身は施工中です。</p>` : ""}
       <div class="button-row">
         <button class="primary" id="confirmPlay">この遊具で遊ぶ！</button>
         <button class="ghost" id="cancelPlay">やっぱりほかを見る</button>
@@ -2194,7 +2197,7 @@ ${playerUrl}
       app.innerHTML = `
         <section class="panel game-wrap">
           <div>
-            <p class="eyebrow">遊具・MVP試運転</p>
+            <p class="eyebrow">見立て遊園地・遊具</p>
             <h2>${a.icon} ${escapeHtml(a.name)}</h2>
             <p>${escapeHtml(a.desc)}</p>
           </div>
@@ -2202,14 +2205,14 @@ ${playerUrl}
             <div>
               <div class="big">🚧</div>
               <h3>この遊具の中身は、これから建設するよ</h3>
-              <p class="small-note">今は全体の画面遷移を確認するため、試運転として終了画面まで進められます。</p>
+              <p class="small-note">この遊具は現在準備中です。</p>
               <button class="primary" id="placeholderStart">スタート！</button>
             </div>
           </div>
         </section>`;
       document.getElementById("placeholderStart").onclick = () => {
         const started = performance.now();
-        setTimeout(() => finishAttraction({ "今日の記録": "MVP画面遷移を試運転", "遊んだ時間": `${((performance.now() - started) / 1000).toFixed(1)}秒` }), 250);
+        setTimeout(() => finishAttraction({ "今日の記録": "準備中の遊具を確認", "遊んだ時間": `${((performance.now() - started) / 1000).toFixed(1)}秒` }), 250);
       };
     }
 
@@ -2258,7 +2261,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すとリングを動かせるようになって、計測も開始するよ。STARTのリングをつかんで、光る電線に触れないようにGOALまで運んでね。触れても失格にはならず、直前の安全な場所へ戻ります。</p>
@@ -2530,7 +2533,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すと迷路が開いて、計測も開始するよ。上の案内で指定された「色」で書かれている札を選んで進んでね。札に書いてある色の名前には、ちょっとだけ惑わされないでね 🎨</p>
@@ -2690,7 +2693,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すとカードをめくれるようになって、計測も開始するよ。同じ絵ではなく、意味がつながる2枚を見つけてね。違う組み合わせだったら、2秒ほど見せてからまた伏せます。</p>
@@ -2859,7 +2862,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すと長押しボタンを押せるようになるよ。大きなボタンを3秒間、指を離さず押し続けてね。途中で離しても、何回でもやり直せます。</p>
@@ -3013,7 +3016,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すと大きなボタンを押せるようになるよ。ボタンを押している間だけ風船が上がります。「ここ！」の帯にきたと思ったところで、指を離してね。</p>
@@ -3172,7 +3175,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すとボールを動かせるようになるよ。赤・きいろ・青のボールを、同じ色のワゴンへドラッグして仕分けてね。1こ入れると、残りのボールは前へころんと詰まるよ。次のボールを見てからつかんでね。</p>
@@ -3348,7 +3351,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すとボタンを押せるようになって、計測も開始するよ。1から順番に、6までぽんぽん押してね。プレイ中は時間を表示しません。</p>
@@ -3443,7 +3446,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すとマーカーが動き始めて、計測も開始するよ。目標のまんなかをねらって、好きなタイミングで［ここでストップ！］を押してね。プレイ中は時間を表示しません。</p>
@@ -3555,7 +3558,7 @@ ${playerUrl}
     app.innerHTML = `
       <section class="panel game-wrap">
         <div>
-          <p class="eyebrow">遊具・MVP試運転</p>
+          <p class="eyebrow">見立て遊園地・遊具</p>
           <h2>${a.icon} ${escapeHtml(a.name)}</h2>
           <p>${escapeHtml(a.desc)}</p>
           <p class="small-note">［スタート！］を押すとコースをなぞれるようになって、計測も開始するよ。プレイ中は時間を表示しません。左の駅から右の駅まで、線の上を指やマウスでなぞってね。</p>
@@ -3791,7 +3794,7 @@ function renderDeliveryGame() {
   app.innerHTML = `
     <section class="panel game-wrap">
       <div>
-        <p class="eyebrow">遊具・MVP試運転</p>
+        <p class="eyebrow">見立て遊園地・遊具</p>
         <h2>${a.icon} ${escapeHtml(a.name)}</h2>
         <p>${escapeHtml(a.desc)}</p>
         <p class="small-note">［スタート！］を押したら、左下の荷物をつかんで右上の届け先まで運んでね。道はひとつじゃないよ。障害物にぶつかっても失格にはならず、余裕のある安全な場所へぽよんっと戻ります。</p>
@@ -4098,7 +4101,7 @@ function renderBlocksGame() {
   app.innerHTML = `
     <section class="panel game-wrap">
       <div>
-        <p class="eyebrow">遊具・MVP試運転</p>
+        <p class="eyebrow">見立て遊園地・遊具</p>
         <h2>${a.icon} ${escapeHtml(a.name)}</h2>
         <p>${escapeHtml(a.desc)}</p>
         <p class="small-note">レベル1は「雪だるま」だよ。［スタート！］を押したら、4つのパーツを「つくる台」へ運んで、お手本と同じ形にしてみてね。置いたあとも何度でも動かせるよ。</p>
@@ -4170,7 +4173,10 @@ function setupBlocksGame() {
   let zCounter=20;
 
   createPieceElements();
-  requestAnimationFrame(layoutHomes);
+  requestAnimationFrame(() => {
+    layoutHomes();
+    updatePieces();
+  });
 
   startBtn.onclick = () => {
     active=true;
@@ -4351,7 +4357,7 @@ function renderFaceGame() {
   app.innerHTML = `
     <section class="panel game-wrap">
       <div>
-        <p class="eyebrow">遊具・MVP試運転</p>
+        <p class="eyebrow">見立て遊園地・遊具</p>
         <h2>${a.icon} ${escapeHtml(a.name)}</h2>
         <p>${escapeHtml(a.desc)}</p>
         <p class="small-note">レベル1は「ケーキを飾ろう」だよ。いちごをつかんで、ケーキの上に運んでね。4つとも好きな形で並べて、置いたあとも何度でも位置を直せるよ。よし！と思ったら、自分で［完成！］を押そう 🍓🎂</p>
@@ -4750,7 +4756,7 @@ function setupFaceGame() {
     app.innerHTML = `
       <section class="panel start-screen">
         <div class="hero">🎠</div>
-        <p class="eyebrow">MVP試運転・一周おしまい</p>
+        <p class="eyebrow">見立て遊園地・一周おしまい</p>
         <h2>今日、こんなところを歩いたね。</h2>
         <p class="small-note">これは診断結果ではなく、今日の遊びの足あとです。</p>
         <div class="result-record" style="text-align:left; max-width:640px; margin-inline:auto">
